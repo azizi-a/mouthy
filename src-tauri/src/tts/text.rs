@@ -31,6 +31,9 @@ pub struct Marks {
     closers: &'static [char],
     /// A sentence shorter than this joins its neighbour.
     min_sentence_chars: usize,
+    /// A sentence shorter than this joins a neighbour when both have Chinese
+    /// in them and end at a terminator (`joins_chinese`).
+    min_chinese_sentence_chars: usize,
 }
 
 impl Marks {
@@ -40,6 +43,7 @@ impl Marks {
         unspaced: &[],
         closers: CLOSERS,
         min_sentence_chars: MIN_SENTENCE_CHARS,
+        min_chinese_sentence_chars: 0,
     };
     /// Japanese and Chinese sentence marks.
     /// The half-width `｡` `､` `｣` count too: NFKC comes after the cut.
@@ -53,11 +57,12 @@ impl Marks {
         // A character is a syllable or more, so 20 would join whole sentences,
         // and Kokoro barely pauses at a 。 inside one chunk.
         min_sentence_chars: 6,
+        min_chinese_sentence_chars: 0,
     };
-    /// `CJK` marks, but a sentence under 10 characters joins: read alone, a
-    /// short sentence's first third tone starts high, without its dip.
+    /// `CJK` marks, but a Chinese sentence under 10 characters joins another:
+    /// read alone, a short sentence's first third tone starts high, without its dip.
     pub const CHINESE: Marks = Marks {
-        min_sentence_chars: 10,
+        min_chinese_sentence_chars: 10,
         ..Marks::CJK
     };
     pub const HINDI: Marks = Marks {
@@ -66,7 +71,24 @@ impl Marks {
         unspaced: &[],
         closers: CLOSERS,
         min_sentence_chars: MIN_SENTENCE_CHARS,
+        min_chinese_sentence_chars: 0,
     };
+
+    /// Whether whole sentences `before` and `after` join for being short Chinese,
+    /// within `max_chars`. Both must have Chinese in them, as `local` reads a
+    /// chunk in Chinese only then, and end at a terminator, not a line break.
+    fn joins_chinese(&self, before: &str, after: &str, max_chars: usize) -> bool {
+        let chars = |s: &str| s.chars().count();
+        let short = |s: &str| chars(s) < self.min_chinese_sentence_chars;
+        let chinese_sentence = |s: &str| {
+            super::zh::has_chinese(s)
+                && s.trim_end_matches(self.closers).ends_with(self.terminators)
+        };
+        (short(before) || short(after))
+            && chinese_sentence(before)
+            && chinese_sentence(after)
+            && chars(before) + 1 + chars(after) <= max_chars
+    }
 
     /// Whether `mark` ends a clause when `after` follows it.
     fn ends_clause(&self, mark: char, after: &str) -> bool {
@@ -823,26 +845,37 @@ pub fn split_sentences_with(text: &str, max_chars: usize, marks: &Marks) -> Vec<
         .lines()
         .flat_map(|line| raw_sentences(line, marks))
         .map(collapse_whitespace);
-    merge_short(sentences, marks.min_sentence_chars)
-        .iter()
-        .flat_map(|sentence| {
-            let parts = merge_short(split_long(sentence, max_chars, marks), MIN_SENTENCE_CHARS);
-            let last = parts.len().saturating_sub(1);
-            parts.into_iter().enumerate().map(move |(i, text)| Chunk {
-                text,
-                ends_sentence: i == last,
-            })
+    merge_short(sentences, marks.min_sentence_chars, |before, after| {
+        marks.joins_chinese(before, after, max_chars)
+    })
+    .iter()
+    .flat_map(|sentence| {
+        let parts = merge_short(
+            split_long(sentence, max_chars, marks),
+            MIN_SENTENCE_CHARS,
+            |_, _| false,
+        );
+        let last = parts.len().saturating_sub(1);
+        parts.into_iter().enumerate().map(move |(i, text)| Chunk {
+            text,
+            ends_sentence: i == last,
         })
-        .collect()
+    })
+    .collect()
 }
 
-/// Joins a fragment onto the previous one when either is shorter than `min_chars`.
-fn merge_short(fragments: impl IntoIterator<Item = String>, min_chars: usize) -> Vec<String> {
+/// Joins a fragment onto the previous one when either is shorter than
+/// `min_chars`, or `joins` says so.
+fn merge_short(
+    fragments: impl IntoIterator<Item = String>,
+    min_chars: usize,
+    joins: impl Fn(&str, &str) -> bool,
+) -> Vec<String> {
     let is_short = |s: &str| s.chars().count() < min_chars;
     let mut merged: Vec<String> = Vec::new();
     for fragment in fragments {
         match merged.last_mut() {
-            Some(last) if is_short(&fragment) || is_short(last) => {
+            Some(last) if is_short(&fragment) || is_short(last) || joins(last, &fragment) => {
                 last.push(' ');
                 last.push_str(&fragment);
             }
@@ -3381,6 +3414,35 @@ mod tests {
             sentences_in(&format!("你明天下午有空吗？{first}"), &Marks::CHINESE),
             [format!("你明天下午有空吗？ {first}")]
         );
+    }
+
+    #[test]
+    fn a_short_chinese_sentence_joins_only_chinese_ending_at_a_mark() {
+        // English is read as English only in a chunk of its own.
+        assert_eq!(
+            sentences_in(
+                "Meeting moved to 10:30 tomorrow.\n好的，我知道了。",
+                &Marks::CHINESE
+            ),
+            ["Meeting moved to 10:30 tomorrow.", "好的，我知道了。"]
+        );
+        assert_eq!(
+            sentences_in("我们明天发布新版本。Call 911.", &Marks::CHINESE),
+            ["我们明天发布新版本。", "Call 911."]
+        );
+        // A heading or list item has no mark, so it keeps its pause.
+        assert_eq!(
+            sentences_in("如何学习编程\n首先，每天写一点代码。", &Marks::CHINESE),
+            ["如何学习编程", "首先，每天写一点代码。"]
+        );
+        assert_eq!(
+            sentences_in("每天早上跑步\n晚上早点睡觉\n多喝水", &Marks::CHINESE),
+            ["每天早上跑步", "晚上早点睡觉 多喝水"]
+        );
+        // Joined, these would be over the limit and cut at the comma.
+        let long = format!("{}，{}。", "很".repeat(60), "好".repeat(33));
+        let chunks = split_sentences_with(&format!("{long}你明天有空吗？"), 100, &Marks::CHINESE);
+        assert_eq!(texts(chunks), [long.as_str(), "你明天有空吗？"]);
     }
 
     #[test]
