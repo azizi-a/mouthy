@@ -320,8 +320,8 @@ fn windows_overlay_bounds(
     logical_height: f64,
     overlay_position: OverlayPosition,
 ) -> (i32, i32, i32, i32) {
-    // Grow the window with the text scale; offsets stay DPI-only since the
-    // card sits flush against the window's screen-edge side.
+    // Grow the window with the text scale; offsets follow DPI alone, so the
+    // edge Top or Bottom is placed from stays put as the text grows.
     let content_scale = scale * text_scale;
     let width = (logical_width * content_scale).round().max(1.0) as i32;
     let height = (logical_height * content_scale).round().max(1.0) as i32;
