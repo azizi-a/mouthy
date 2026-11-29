@@ -99,6 +99,7 @@ pub enum OverlayPosition {
     // instead of failing the whole load.
     #[serde(alias = "none")]
     Bottom,
+    Center,
 }
 
 /// Which overlay to display: `Minimal` is the compact pill, `None` hides it.
@@ -246,7 +247,7 @@ fn default_overlay_position() -> OverlayPosition {
 
 fn default_overlay_style() -> OverlayStyle {
     // Linux hides the overlay by default; other platforms show the pill.
-    // Position is independent and only selects top vs. bottom placement.
+    // Position is independent and only places the overlay.
     #[cfg(target_os = "linux")]
     return OverlayStyle::None;
     #[cfg(not(target_os = "linux"))]
@@ -908,5 +909,13 @@ mod tests {
             serde_json::from_value(raw.get("overlay_position").unwrap().clone())
                 .expect("legacy \"none\" should deserialize, not error");
         assert_eq!(position, OverlayPosition::Bottom);
+    }
+
+    #[test]
+    fn center_overlay_position_round_trips() {
+        let json = serde_json::to_value(OverlayPosition::Center).unwrap();
+        assert_eq!(json, serde_json::json!("center"));
+        let position: OverlayPosition = serde_json::from_value(json).unwrap();
+        assert_eq!(position, OverlayPosition::Center);
     }
 }

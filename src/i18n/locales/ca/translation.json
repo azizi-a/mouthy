@@ -262,6 +262,7 @@
           "description": "Where the overlay appears on screen while Mouthy is speaking.",
           "options": {
             "bottom": "A baix",
+            "center": "Al centre",
             "top": "A dalt"
           }
         }

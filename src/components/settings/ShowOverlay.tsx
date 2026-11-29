@@ -35,14 +35,21 @@ export const ShowOverlay: React.FC<ShowOverlayProps> = React.memo(
         value: "top",
         label: t("settings.advanced.overlay.position.options.top"),
       },
+      {
+        value: "center",
+        label: t("settings.advanced.overlay.position.options.center"),
+      },
     ];
 
     const selectedStyle = (getSetting("overlay_style") ||
       "minimal") as OverlayStyle;
-    // Only "top" and "bottom" are selectable; anything else (empty, or a legacy
-    // "none" from before the position was retired) falls back to "bottom".
+    // Anything unlisted (empty, or a legacy "none" from before the position was
+    // retired) falls back to "bottom", as the backend does.
+    const storedPosition = getSetting("overlay_position");
     const selectedPosition: OverlayPosition =
-      getSetting("overlay_position") === "top" ? "top" : "bottom";
+      storedPosition === "top" || storedPosition === "center"
+        ? storedPosition
+        : "bottom";
 
     return (
       <>
