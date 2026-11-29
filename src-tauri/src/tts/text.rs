@@ -74,20 +74,24 @@ impl Marks {
         min_chinese_sentence_chars: 0,
     };
 
-    /// Whether whole sentences `before` and `after` join for being short Chinese,
-    /// within `max_chars`. Both must have Chinese in them, as `local` reads a
-    /// chunk in Chinese only then, and end at a terminator, not a line break.
-    fn joins_chinese(&self, before: &str, after: &str, max_chars: usize) -> bool {
+    /// Whether sentence `after` joins `merged` for being short Chinese, within
+    /// `max_chars`. It and `previous`, the sentence `merged` ends with, must
+    /// have Chinese in them, as `local` reads a chunk in Chinese only then, and
+    /// end at a terminator, not a line break. A joined run stays within
+    /// `FIRST_CHUNK_WORDS` words, so `split_first_clause` never cuts it mid-sentence.
+    fn joins_chinese(&self, merged: &str, previous: &str, after: &str, max_chars: usize) -> bool {
         let chars = |s: &str| s.chars().count();
+        let words = |s: &str| s.split_whitespace().count();
         let short = |s: &str| chars(s) < self.min_chinese_sentence_chars;
         let chinese_sentence = |s: &str| {
             super::zh::has_chinese(s)
                 && s.trim_end_matches(self.closers).ends_with(self.terminators)
         };
-        (short(before) || short(after))
-            && chinese_sentence(before)
+        (short(merged) || short(after))
+            && chinese_sentence(previous)
             && chinese_sentence(after)
-            && chars(before) + 1 + chars(after) <= max_chars
+            && chars(merged) + 1 + chars(after) <= max_chars
+            && words(merged) + words(after) <= FIRST_CHUNK_WORDS
     }
 
     /// Whether `mark` ends a clause when `after` follows it.
@@ -845,15 +849,17 @@ pub fn split_sentences_with(text: &str, max_chars: usize, marks: &Marks) -> Vec<
         .lines()
         .flat_map(|line| raw_sentences(line, marks))
         .map(collapse_whitespace);
-    merge_short(sentences, marks.min_sentence_chars, |before, after| {
-        marks.joins_chinese(before, after, max_chars)
-    })
+    merge_short(
+        sentences,
+        marks.min_sentence_chars,
+        |merged, previous, after| marks.joins_chinese(merged, previous, after, max_chars),
+    )
     .iter()
     .flat_map(|sentence| {
         let parts = merge_short(
             split_long(sentence, max_chars, marks),
             MIN_SENTENCE_CHARS,
-            |_, _| false,
+            |_, _, _| false,
         );
         let last = parts.len().saturating_sub(1);
         parts.into_iter().enumerate().map(move |(i, text)| Chunk {
@@ -865,21 +871,32 @@ pub fn split_sentences_with(text: &str, max_chars: usize, marks: &Marks) -> Vec<
 }
 
 /// Joins a fragment onto the previous one when either is shorter than
-/// `min_chars`, or `joins` says so.
+/// `min_chars`, or `joins` says so, given what was merged so far, the fragment
+/// it ends with and the next fragment.
 fn merge_short(
     fragments: impl IntoIterator<Item = String>,
     min_chars: usize,
-    joins: impl Fn(&str, &str) -> bool,
+    joins: impl Fn(&str, &str, &str) -> bool,
 ) -> Vec<String> {
     let is_short = |s: &str| s.chars().count() < min_chars;
     let mut merged: Vec<String> = Vec::new();
+    // Where the last fragment starts in the last merged string.
+    let mut previous = 0;
     for fragment in fragments {
         match merged.last_mut() {
-            Some(last) if is_short(&fragment) || is_short(last) || joins(last, &fragment) => {
+            Some(last)
+                if is_short(&fragment)
+                    || is_short(last)
+                    || joins(last, &last[previous..], &fragment) =>
+            {
                 last.push(' ');
+                previous = last.len();
                 last.push_str(&fragment);
             }
-            _ => merged.push(fragment),
+            _ => {
+                previous = 0;
+                merged.push(fragment);
+            }
         }
     }
     merged
@@ -3439,10 +3456,48 @@ mod tests {
             sentences_in("每天早上跑步\n晚上早点睡觉\n多喝水", &Marks::CHINESE),
             ["每天早上跑步", "晚上早点睡觉 多喝水"]
         );
-        // Joined, these would be over the limit and cut at the comma.
-        let long = format!("{}，{}。", "很".repeat(60), "好".repeat(33));
-        let chunks = split_sentences_with(&format!("{long}你明天有空吗？"), 100, &Marks::CHINESE);
-        assert_eq!(texts(chunks), [long.as_str(), "你明天有空吗？"]);
+        // Only the sentence it would join is checked, not all joined before it.
+        assert_eq!(
+            sentences_in(
+                "你好。Meeting moved to 10:30 tomorrow.\n好的，我知道了。",
+                &Marks::CHINESE
+            ),
+            [
+                "你好。 Meeting moved to 10:30 tomorrow.",
+                "好的，我知道了。"
+            ]
+        );
+        // A closing quote after the mark still ends the sentence.
+        assert_eq!(
+            sentences_in("我们一起去公园散步吧。“你明天有空吗？”", &Marks::CHINESE),
+            ["我们一起去公园散步吧。 “你明天有空吗？”"]
+        );
+    }
+
+    #[test]
+    fn a_short_chinese_sentence_joins_only_within_the_chunk_limit() {
+        let short = "你明天有空吗？";
+        // 92 characters, a space and 7 make 100.
+        let long = format!("{}，{}。", "很".repeat(60), "好".repeat(30));
+        let chunks = split_sentences_with(&format!("{long}{short}"), 100, &Marks::CHINESE);
+        assert_eq!(texts(chunks), [format!("{long} {short}")]);
+        // One more would be cut at the comma if joined.
+        let long = format!("{}，{}。", "很".repeat(60), "好".repeat(31));
+        let chunks = split_sentences_with(&format!("{long}{short}"), 100, &Marks::CHINESE);
+        assert_eq!(texts(chunks), [long.as_str(), short]);
+    }
+
+    #[test]
+    fn a_run_of_short_chinese_sentences_is_never_cut_mid_sentence() {
+        let sentence = "我明天，去公园吧。";
+        let chunks = split_first_clause(
+            split_sentences_with(&sentence.repeat(10), 100, &Marks::CHINESE),
+            &Marks::CHINESE,
+        );
+        assert_eq!(
+            texts(chunks),
+            [[sentence; 8].join(" "), [sentence; 2].join(" ")]
+        );
     }
 
     #[test]
