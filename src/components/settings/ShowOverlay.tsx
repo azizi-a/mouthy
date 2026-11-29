@@ -28,16 +28,16 @@ export const ShowOverlay: React.FC<ShowOverlayProps> = React.memo(
 
     const positionOptions = [
       {
-        value: "bottom",
-        label: t("settings.advanced.overlay.position.options.bottom"),
-      },
-      {
         value: "top",
         label: t("settings.advanced.overlay.position.options.top"),
       },
       {
         value: "center",
         label: t("settings.advanced.overlay.position.options.center"),
+      },
+      {
+        value: "bottom",
+        label: t("settings.advanced.overlay.position.options.bottom"),
       },
     ];
 

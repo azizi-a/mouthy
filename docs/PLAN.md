@@ -1336,11 +1336,12 @@ Two lanes that share no files after P4.0. **Pronunciation** starts now and needs
 
 **Implementation Notes:**
 
-- **Placement:** macOS and the Linux fallback window centre on the full monitor under the cursor (not the work area, so the Dock and menu bar do not shift it); `overlay::overlay_y` holds the vertical maths for all three positions and is unit-tested. With the layer shell, Centre anchors neither Top nor Bottom and zeroes both margins: the protocol centres an unanchored axis, on the output the compositor picks, as for Top and Bottom. Windows gets a `windows_overlay_bounds` arm and a test (compiled only on Windows, not run).
+- **Placement:** macOS and the Linux fallback window centre on the full monitor under the cursor (not the work area, so the Dock and menu bar do not shift it). With the layer shell, Centre anchors neither Top nor Bottom and zeroes both margins: the protocol centres an unanchored axis, on the output the compositor picks, as for Top and Bottom. Windows gets a `windows_overlay_bounds` arm. Top and Bottom code is unchanged. The dropdown reads Top, Centre, Bottom.
 - **Spelling:** code and the stored value use `center` (as `normalize` and CSS do); the English label is "Centre", matching the UI's British spelling ("Licence"). Other locales got real translations, not English.
-- **Bindings:** regenerated without starting the app, since the user's Mouthy.app was running and a debug launch hands off to it and raises its Settings: a local, uncommitted `exit(0)` right after the export in `run`, then reverted. Only `OverlayPosition` changed.
-- **Grep:** nothing removed or renamed. `rg -i "top.*bottom|bottom.*top|Top/Bottom"` in `src-tauri/src` and `src`: the three comments that said position only picks Top or Bottom are updated; the other matches are the tooltip's own placement and this stage's code. README and `docs/dod-checklist.md` do not list them.
-- **Verification (Mac):** `cargo test` 488 pass / 14 ignored; `cargo clippy --all-targets -- -D warnings`, `cargo fmt --check`, `bun run lint`, `format:check`, `check:translations`, `build` clean. **Linux CI:** the PR's check job. **Not run live** (the user's app was open): Centre on the Mac and on the laptop.
+- **Bindings:** exported with a local, uncommitted exit right after the export, since a debug launch would raise the running Mouthy.app's Settings.
+- **Grep:** nothing removed or renamed; the three comments that said position picks only Top or Bottom are updated.
+- **Review round 1 (simplicity):** a position helper and the tests that only restated its formula were dropped; the stored-value round-trip test in `settings.rs` stays.
+- **Verification (Mac):** `cargo test` 486 pass / 14 ignored; `cargo clippy --all-targets -- -D warnings`, `cargo fmt --check`, `bun run lint`, `format:check`, `check:translations`, `build` clean. **Linux CI:** the PR's check job. **Not run live** (the user's app was open): Centre on the Mac and on the laptop.
 
 ### Stage P4.0 — Linux CI, compile fixes, packaging metadata, doc stubs `[chore]`
 

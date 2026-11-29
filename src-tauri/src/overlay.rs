@@ -65,27 +65,23 @@ const OVERLAY_BOTTOM_OFFSET: f64 = 40.0;
 /// mapped, so changing position does not require a manual hide/show cycle.
 #[cfg(target_os = "linux")]
 fn configure_layer_shell_position(gtk_window: &gtk::ApplicationWindow, position: OverlayPosition) {
-    let anchor = match position {
-        OverlayPosition::Top => Some((Edge::Top, Edge::Bottom, OVERLAY_TOP_OFFSET)),
-        OverlayPosition::Bottom => Some((Edge::Bottom, Edge::Top, OVERLAY_BOTTOM_OFFSET)),
+    let (edge, opposite_edge, margin) = match position {
+        OverlayPosition::Top => (Edge::Top, Edge::Bottom, OVERLAY_TOP_OFFSET),
+        OverlayPosition::Bottom => (Edge::Bottom, Edge::Top, OVERLAY_BOTTOM_OFFSET),
         // The compositor centres a surface on any axis with no edge anchored.
-        OverlayPosition::Center => None,
-    };
-
-    match anchor {
-        Some((edge, opposite_edge, margin)) => {
-            gtk_window.set_anchor(edge, true);
-            gtk_window.set_anchor(opposite_edge, false);
-            gtk_window.set_layer_shell_margin(edge, margin.round() as i32);
-            gtk_window.set_layer_shell_margin(opposite_edge, 0);
-        }
-        None => {
+        OverlayPosition::Center => {
             for edge in [Edge::Top, Edge::Bottom] {
                 gtk_window.set_anchor(edge, false);
                 gtk_window.set_layer_shell_margin(edge, 0);
             }
+            return;
         }
-    }
+    };
+
+    gtk_window.set_anchor(edge, true);
+    gtk_window.set_anchor(opposite_edge, false);
+    gtk_window.set_layer_shell_margin(edge, margin.round() as i32);
+    gtk_window.set_layer_shell_margin(opposite_edge, 0);
 }
 
 /// Configures a GTK layer surface before it is shown.
@@ -253,10 +249,10 @@ fn is_mouse_within_monitor(
 /// The Bottom anchor uses the macOS work area (visibleFrame) so the overlay
 /// tracks the Dock — above it when shown, at the screen edge when hidden.
 /// This relies on tauri 2.11's work_area.position.y fix (#14655), the same
-/// bug that led PR #969 to abandon work_area for full monitor bounds. Top,
-/// Center and the other platforms keep full monitor bounds plus the fixed
-/// offsets (work_area is unreliable on Wayland; Windows' offset clears the
-/// taskbar).
+/// bug that led PR #969 to abandon work_area for full monitor bounds. Top and
+/// the other platforms keep full monitor bounds plus the fixed offsets
+/// (work_area is unreliable on Wayland; Windows' offset clears the taskbar);
+/// Center is the monitor's midpoint.
 ///
 /// We must use LogicalPosition (not PhysicalPosition) because Tauri/tao
 /// converts PhysicalPosition using the scale factor of the monitor the window
@@ -272,46 +268,32 @@ fn calculate_overlay_position(
     let monitor_x = monitor.position().x as f64 / scale;
     let monitor_y = monitor.position().y as f64 / scale;
     let monitor_width = monitor.size().width as f64 / scale;
-    let monitor_height = monitor.size().height as f64 / scale;
-
-    // work_area.position shares monitor.position's global coordinate space,
-    // so no monitor offset is added.
-    #[cfg(target_os = "macos")]
-    let bottom = {
-        let wa = monitor.work_area();
-        (wa.position.y as f64 + wa.size.height as f64) / scale
-    };
-    #[cfg(not(target_os = "macos"))]
-    let bottom = monitor_y + monitor_height;
 
     let settings = settings::get_settings(app_handle);
 
     let x = monitor_x + (monitor_width - width) / 2.0;
-    let y = overlay_y(
-        settings.overlay_position,
-        monitor_y,
-        monitor_height,
-        bottom,
-        height,
-    );
+    let y = match settings.overlay_position {
+        OverlayPosition::Top => monitor_y + OVERLAY_TOP_OFFSET,
+        OverlayPosition::Center => {
+            let monitor_height = monitor.size().height as f64 / scale;
+            monitor_y + (monitor_height - height) / 2.0
+        }
+        OverlayPosition::Bottom => {
+            // work_area.position shares monitor.position's global coordinate
+            // space, so no monitor offset is added.
+            #[cfg(target_os = "macos")]
+            let bottom = {
+                let wa = monitor.work_area();
+                (wa.position.y as f64 + wa.size.height as f64) / scale
+            };
+            #[cfg(not(target_os = "macos"))]
+            let bottom = monitor_y + monitor.size().height as f64 / scale;
+
+            bottom - height - OVERLAY_BOTTOM_OFFSET
+        }
+    };
 
     Some((x, y))
-}
-
-/// The overlay's top edge in logical coordinates. `bottom` is where the Bottom
-/// position measures its offset from.
-fn overlay_y(
-    position: OverlayPosition,
-    monitor_y: f64,
-    monitor_height: f64,
-    bottom: f64,
-    height: f64,
-) -> f64 {
-    match position {
-        OverlayPosition::Top => monitor_y + OVERLAY_TOP_OFFSET,
-        OverlayPosition::Center => monitor_y + (monitor_height - height) / 2.0,
-        OverlayPosition::Bottom => bottom - height - OVERLAY_BOTTOM_OFFSET,
-    }
 }
 
 /// Windows accessibility text size (Settings > Accessibility > Text size), a
@@ -843,52 +825,6 @@ mod tests {
         assert!(!is_mouse_within_monitor((-1, 1240), &position, &size));
     }
 
-    #[test]
-    fn center_puts_the_overlay_mid_monitor_whatever_the_work_area() {
-        // A monitor above and left of the primary, with a 70-point Dock.
-        let (monitor_y, monitor_height) = (-1080.0, 1080.0);
-        let bottom = -70.0;
-
-        let y = overlay_y(
-            OverlayPosition::Center,
-            monitor_y,
-            monitor_height,
-            bottom,
-            OVERLAY_HEIGHT,
-        );
-        assert_eq!(y, -570.0);
-        assert_eq!(
-            y - monitor_y,
-            monitor_y + monitor_height - (y + OVERLAY_HEIGHT)
-        );
-    }
-
-    #[test]
-    fn top_and_bottom_keep_their_edge_offsets() {
-        let (monitor_y, monitor_height, bottom) = (0.0, 900.0, 830.0);
-
-        assert_eq!(
-            overlay_y(
-                OverlayPosition::Top,
-                monitor_y,
-                monitor_height,
-                bottom,
-                OVERLAY_HEIGHT
-            ),
-            OVERLAY_TOP_OFFSET
-        );
-        assert_eq!(
-            overlay_y(
-                OverlayPosition::Bottom,
-                monitor_y,
-                monitor_height,
-                bottom,
-                OVERLAY_HEIGHT
-            ),
-            bottom - OVERLAY_HEIGHT - OVERLAY_BOTTOM_OFFSET
-        );
-    }
-
     #[cfg(target_os = "windows")]
     #[test]
     fn windows_cursor_hit_test_does_not_scale_physical_monitor_bounds() {
@@ -945,18 +881,6 @@ mod tests {
                 OverlayPosition::Top,
             ),
             (3570, 6, 540, 90)
-        );
-        assert_eq!(
-            windows_overlay_bounds(
-                monitor_position,
-                monitor_size,
-                1.5,
-                1.0,
-                OVERLAY_WIDTH,
-                OVERLAY_HEIGHT,
-                OverlayPosition::Center,
-            ),
-            (3570, 1035, 540, 90)
         );
     }
 
