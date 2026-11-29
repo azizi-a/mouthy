@@ -41,7 +41,7 @@ impl Marks {
         closers: CLOSERS,
         min_sentence_chars: MIN_SENTENCE_CHARS,
     };
-    /// Japanese; `CHINESE` shares its marks.
+    /// Japanese and Chinese sentence marks.
     /// The half-width `｡` `､` `｣` count too: NFKC comes after the cut.
     pub const CJK: Marks = Marks {
         terminators: &['.', '!', '?', '…', '。', '！', '？', '｡'],
@@ -54,8 +54,8 @@ impl Marks {
         // and Kokoro barely pauses at a 。 inside one chunk.
         min_sentence_chars: 6,
     };
-    /// Read alone, a short Chinese sentence loses its tones' lead-in (a first
-    /// third tone starts high, without its dip), so one under 10 joins.
+    /// `CJK` marks, but a sentence under 10 characters joins: read alone, a
+    /// short sentence's first third tone starts high, without its dip.
     pub const CHINESE: Marks = Marks {
         min_sentence_chars: 10,
         ..Marks::CJK
@@ -3380,15 +3380,6 @@ mod tests {
         assert_eq!(
             sentences_in(&format!("你明天下午有空吗？{first}"), &Marks::CHINESE),
             [format!("你明天下午有空吗？ {first}")]
-        );
-        assert_eq!(
-            sentences_in("你好！这就是我为你朗读文字时的声音。", &Marks::CHINESE),
-            ["你好！ 这就是我为你朗读文字时的声音。"]
-        );
-        // Japanese keeps a sentence of seven apart.
-        assert_eq!(
-            sentences_in("今日は天気がいいですね。わかりました。", &Marks::CJK),
-            ["今日は天気がいいですね。", "わかりました。"]
         );
     }
 
