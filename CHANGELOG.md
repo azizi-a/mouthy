@@ -30,6 +30,10 @@ Linux on Wayland, and voices that read their own language: Spanish, French, Ital
 - Accented letters typed or copied as a letter plus a separate accent, as macOS file names often are, read like ordinary accented letters in Spanish, French, Italian, Portuguese and Hindi; Japanese voices also read half-width katakana, pausing at its half-width full stops and commas.
 - **Changed:** Spanish, French, Italian, Portuguese and Hindi voices no longer read text as English: English text in one of them is read with its language's rules unless Reading Language is English or `--lang en` is passed. Japanese voices read kana as Japanese rather than dropping it, and Chinese voices read Chinese as Mandarin rather than skipping it; text with no Japanese or Chinese in it reads exactly as before.
 
+### Added
+
+- Settings → General → Overlay Position can be Centre, which shows the overlay in the middle of the screen, on macOS and Linux.
+
 ### Fixed
 
 - The offline English voices read words their dictionary lacks, such as changelog, filesystem, getUserName, tsconfig or CHANGELOG, from the words they are made of instead of spelling them letter by letter; a few developer words (sudo, nginx, kubectl, Kubernetes) are read as developers say them. With **Pronounce unknown words with espeak-ng** on, unfamiliar names are left to espeak-ng.

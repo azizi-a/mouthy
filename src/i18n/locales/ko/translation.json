@@ -262,6 +262,7 @@
           "description": "Where the overlay appears on screen while Mouthy is speaking.",
           "options": {
             "bottom": "하단",
+            "center": "중앙",
             "top": "상단"
           }
         }

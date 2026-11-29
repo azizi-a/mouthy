@@ -262,6 +262,7 @@
           "description": "Where the overlay appears on screen while Mouthy is speaking.",
           "options": {
             "bottom": "Dół",
+            "center": "Środek",
             "top": "Góra"
           }
         }

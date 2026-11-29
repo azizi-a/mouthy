@@ -68,6 +68,14 @@ fn configure_layer_shell_position(gtk_window: &gtk::ApplicationWindow, position:
     let (edge, opposite_edge, margin) = match position {
         OverlayPosition::Top => (Edge::Top, Edge::Bottom, OVERLAY_TOP_OFFSET),
         OverlayPosition::Bottom => (Edge::Bottom, Edge::Top, OVERLAY_BOTTOM_OFFSET),
+        // The compositor centres a surface on any axis with no edge anchored.
+        OverlayPosition::Center => {
+            for edge in [Edge::Top, Edge::Bottom] {
+                gtk_window.set_anchor(edge, false);
+                gtk_window.set_layer_shell_margin(edge, 0);
+            }
+            return;
+        }
     };
 
     gtk_window.set_anchor(edge, true);
@@ -243,7 +251,8 @@ fn is_mouse_within_monitor(
 /// This relies on tauri 2.11's work_area.position.y fix (#14655), the same
 /// bug that led PR #969 to abandon work_area for full monitor bounds. Top and
 /// the other platforms keep full monitor bounds plus the fixed offsets
-/// (work_area is unreliable on Wayland; Windows' offset clears the taskbar).
+/// (work_area is unreliable on Wayland; Windows' offset clears the taskbar);
+/// Center is the monitor's midpoint.
 ///
 /// We must use LogicalPosition (not PhysicalPosition) because Tauri/tao
 /// converts PhysicalPosition using the scale factor of the monitor the window
@@ -265,6 +274,10 @@ fn calculate_overlay_position(
     let x = monitor_x + (monitor_width - width) / 2.0;
     let y = match settings.overlay_position {
         OverlayPosition::Top => monitor_y + OVERLAY_TOP_OFFSET,
+        OverlayPosition::Center => {
+            let monitor_height = monitor.size().height as f64 / scale;
+            monitor_y + (monitor_height - height) / 2.0
+        }
         OverlayPosition::Bottom => {
             // work_area.position shares monitor.position's global coordinate
             // space, so no monitor offset is added.
@@ -307,8 +320,8 @@ fn windows_overlay_bounds(
     logical_height: f64,
     overlay_position: OverlayPosition,
 ) -> (i32, i32, i32, i32) {
-    // Grow the window with the text scale; offsets stay DPI-only since the
-    // card sits flush against the window's screen-edge side.
+    // Grow the window with the text scale; offsets follow DPI alone, so the
+    // edge Top or Bottom is placed from stays put as the text grows.
     let content_scale = scale * text_scale;
     let width = (logical_width * content_scale).round().max(1.0) as i32;
     let height = (logical_height * content_scale).round().max(1.0) as i32;
@@ -318,6 +331,9 @@ fn windows_overlay_bounds(
         OverlayPosition::Top => {
             (monitor_position.y as f64 + OVERLAY_TOP_OFFSET * scale).round() as i32
         }
+        OverlayPosition::Center => (monitor_position.y as f64
+            + (monitor_size.height as f64 - height as f64) / 2.0)
+            .round() as i32,
         OverlayPosition::Bottom => (monitor_position.y as f64 + monitor_size.height as f64
             - height as f64
             - OVERLAY_BOTTOM_OFFSET * scale)
@@ -527,8 +543,8 @@ impl OverlayView {
 /// before then.
 pub fn show_overlay(app_handle: &AppHandle, view: OverlayView) {
     // Whether the overlay shows at all is governed by overlay_style; position
-    // only chooses Top vs Bottom placement. Checked here (off the main thread)
-    // so the common overlay-disabled case never pays for a main-thread hop.
+    // only places it. Checked here (off the main thread) so the common
+    // overlay-disabled case never pays for a main-thread hop.
     let settings = settings::get_settings(app_handle);
     if settings.overlay_style == OverlayStyle::None {
         return;

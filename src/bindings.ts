@@ -582,7 +582,7 @@ load_error: string | null }
  * as fp32 on the CPU.
  */
 export type ModelVariant = "int8" | "fp32"
-export type OverlayPosition = "top" | "bottom"
+export type OverlayPosition = "top" | "bottom" | "center"
 /**
  * Which overlay to display: `Minimal` is the compact pill, `None` hides it.
  */
