@@ -31,8 +31,8 @@ pub struct Marks {
     closers: &'static [char],
     /// A sentence shorter than this joins its neighbour.
     min_sentence_chars: usize,
-    /// A sentence shorter than this joins a neighbour when both have Chinese
-    /// in them and end at a terminator (`joins_chinese`).
+    /// A Chinese sentence shorter than this pairs with a neighbour, not after
+    /// 吧 (`joins_chinese`).
     min_chinese_sentence_chars: usize,
 }
 
@@ -55,12 +55,12 @@ impl Marks {
             '"', '\'', '”', '’', ')', ']', '»', '」', '』', '）', '】', '》', '〉', '〕', '｣',
         ],
         // A character is a syllable or more, so 20 would join whole sentences,
-        // and Kokoro barely pauses at a 。 inside one chunk.
+        // and Kokoro's pause at a 。 inside one chunk is unreliable.
         min_sentence_chars: 6,
         min_chinese_sentence_chars: 0,
     };
-    /// `CJK` marks, but a Chinese sentence under 10 characters joins another:
-    /// read alone, a short sentence's first third tone starts high, without its dip.
+    /// `CJK` marks, but a Chinese sentence under 10 characters pairs with
+    /// another, not after 吧: read alone, its first third tone starts high.
     pub const CHINESE: Marks = Marks {
         min_chinese_sentence_chars: 10,
         ..Marks::CJK
@@ -74,11 +74,9 @@ impl Marks {
         min_chinese_sentence_chars: 0,
     };
 
-    /// Whether sentence `after` joins `merged` for being short Chinese, within
-    /// `max_chars`. It and `previous`, the sentence `merged` ends with, must
-    /// have Chinese in them, as `local` reads a chunk in Chinese only then, and
-    /// end at a terminator, not a line break. A joined run stays within
-    /// `FIRST_CHUNK_WORDS` words, so `split_first_clause` never cuts it mid-sentence.
+    /// Whether two Chinese sentences ending at a mark join for one being short.
+    /// Only pairs join, never after 吧, where Kokoro often drops the pause, and
+    /// room is left for a sentence under `min_sentence_chars` to join them.
     fn joins_chinese(&self, merged: &str, previous: &str, after: &str, max_chars: usize) -> bool {
         let chars = |s: &str| s.chars().count();
         let words = |s: &str| s.split_whitespace().count();
@@ -87,11 +85,16 @@ impl Marks {
             super::zh::has_chinese(s)
                 && s.trim_end_matches(self.closers).ends_with(self.terminators)
         };
+        let ends_in_ba = previous
+            .trim_end_matches(|c| self.closers.contains(&c) || self.terminators.contains(&c))
+            .ends_with('吧');
         (short(merged) || short(after))
+            && previous == merged
+            && !ends_in_ba
             && chinese_sentence(previous)
             && chinese_sentence(after)
-            && chars(merged) + 1 + chars(after) <= max_chars
-            && words(merged) + words(after) <= FIRST_CHUNK_WORDS
+            && chars(merged) + 1 + chars(after) + self.min_sentence_chars <= max_chars
+            && words(merged) + words(after) < FIRST_CHUNK_WORDS
     }
 
     /// Whether `mark` ends a clause when `after` follows it.
@@ -3410,8 +3413,8 @@ mod tests {
     }
 
     #[test]
-    fn a_chinese_sentence_under_ten_characters_joins_its_neighbour() {
-        let first = "我们一起去公园散步吧。";
+    fn a_chinese_sentence_under_ten_characters_pairs_with_a_neighbour() {
+        let first = "我们下午一起去公园散步。";
         // Nine characters, the mark counted, join the sentence before.
         assert_eq!(
             sentences_in(&format!("{first}你明天下午有空吗？"), &Marks::CHINESE),
@@ -3426,11 +3429,45 @@ mod tests {
             sentences_in(&format!("{first}你明天下午有时间吗？"), &Marks::CHINESE),
             [first, "你明天下午有时间吗？"]
         );
-        // A short first sentence joins the one after.
+        // A short first sentence joins the one after, which may end in 吧.
         assert_eq!(
-            sentences_in(&format!("你明天下午有空吗？{first}"), &Marks::CHINESE),
-            [format!("你明天下午有空吗？ {first}")]
+            sentences_in("今天天气很好。我们一起去公园散步吧。", &Marks::CHINESE),
+            ["今天天气很好。 我们一起去公园散步吧。"]
         );
+    }
+
+    #[test]
+    fn only_two_chinese_sentences_join_and_never_after_ba() {
+        assert_eq!(
+            sentences_in("我们一起去公园散步吧。你明天有空吗？", &Marks::CHINESE),
+            ["我们一起去公园散步吧。", "你明天有空吗？"]
+        );
+        assert_eq!(
+            sentences_in("我们一起去公园散步吧！”你明天有空吗？", &Marks::CHINESE),
+            ["我们一起去公园散步吧！”", "你明天有空吗？"]
+        );
+        // A sentence under six still joins a pair.
+        assert_eq!(
+            sentences_in(
+                "你今天忙不忙？还好，不太忙。那我们去喝咖啡吧。好啊，几点见？下午三点怎么样？没问题。",
+                &Marks::CHINESE
+            ),
+            [
+                "你今天忙不忙？ 还好，不太忙。",
+                "那我们去喝咖啡吧。",
+                "好啊，几点见？ 下午三点怎么样？ 没问题。"
+            ]
+        );
+    }
+
+    #[test]
+    fn a_run_of_short_chinese_sentences_is_read_in_pairs() {
+        let sentence = "我明天，去公园。";
+        let chunks = split_first_clause(
+            split_sentences_with(&sentence.repeat(10), 100, &Marks::CHINESE),
+            &Marks::CHINESE,
+        );
+        assert_eq!(texts(chunks), vec![[sentence; 2].join(" "); 5]);
     }
 
     #[test]
@@ -3456,7 +3493,6 @@ mod tests {
             sentences_in("每天早上跑步\n晚上早点睡觉\n多喝水", &Marks::CHINESE),
             ["每天早上跑步", "晚上早点睡觉 多喝水"]
         );
-        // Only the sentence it would join is checked, not all joined before it.
         assert_eq!(
             sentences_in(
                 "你好。Meeting moved to 10:30 tomorrow.\n好的，我知道了。",
@@ -3469,35 +3505,26 @@ mod tests {
         );
         // A closing quote after the mark still ends the sentence.
         assert_eq!(
-            sentences_in("我们一起去公园散步吧。“你明天有空吗？”", &Marks::CHINESE),
-            ["我们一起去公园散步吧。 “你明天有空吗？”"]
+            sentences_in("我们下午一起去公园散步。“你明天有空吗？”", &Marks::CHINESE),
+            ["我们下午一起去公园散步。 “你明天有空吗？”"]
         );
     }
 
     #[test]
     fn a_short_chinese_sentence_joins_only_within_the_chunk_limit() {
         let short = "你明天有空吗？";
-        // 92 characters, a space and 7 make 100.
-        let long = format!("{}，{}。", "很".repeat(60), "好".repeat(30));
+        // 86 characters, a space and 7 make 94, which leaves room for a
+        // sentence under six to join within 100.
+        let long = format!("{}，{}。", "很".repeat(60), "好".repeat(24));
         let chunks = split_sentences_with(&format!("{long}{short}"), 100, &Marks::CHINESE);
         assert_eq!(texts(chunks), [format!("{long} {short}")]);
-        // One more would be cut at the comma if joined.
-        let long = format!("{}，{}。", "很".repeat(60), "好".repeat(31));
+        let long = format!("{}，{}。", "很".repeat(60), "好".repeat(25));
         let chunks = split_sentences_with(&format!("{long}{short}"), 100, &Marks::CHINESE);
         assert_eq!(texts(chunks), [long.as_str(), short]);
-    }
-
-    #[test]
-    fn a_run_of_short_chinese_sentences_is_never_cut_mid_sentence() {
-        let sentence = "我明天，去公园吧。";
-        let chunks = split_first_clause(
-            split_sentences_with(&sentence.repeat(10), 100, &Marks::CHINESE),
-            &Marks::CHINESE,
-        );
-        assert_eq!(
-            texts(chunks),
-            [[sentence; 8].join(" "), [sentence; 2].join(" ")]
-        );
+        // Joined, the sentence under six would take it over and cut it at the comma.
+        let long = format!("{}，{}。", "很".repeat(60), "好".repeat(30));
+        let chunks = split_sentences_with(&format!("{long}{short}好。"), 100, &Marks::CHINESE);
+        assert_eq!(texts(chunks), [long.as_str(), "你明天有空吗？ 好。"]);
     }
 
     #[test]
