@@ -140,6 +140,7 @@ fn every_splitter_keeps_all_text_and_never_panics_on_mixed_scripts() {
     let marks = [
         ("DEFAULT", &Marks::DEFAULT),
         ("CJK", &Marks::CJK),
+        ("CHINESE", &Marks::CHINESE),
         ("HINDI", &Marks::HINDI),
     ];
     for text in random_strings(0x5eed_0001, 4000) {
@@ -177,7 +178,7 @@ fn a_mark_at_the_very_end_or_in_a_run_of_marks_splits_cleanly() {
     ];
     for text in edge_cases {
         for max_chars in [1, 2, 3, 450] {
-            for marks in [&Marks::DEFAULT, &Marks::CJK, &Marks::HINDI] {
+            for marks in [&Marks::DEFAULT, &Marks::CJK, &Marks::CHINESE, &Marks::HINDI] {
                 let chunks = split_sentences_with(text, max_chars, marks);
                 check("edge", text, &chunks);
                 check("edge", text, &split_first_clause(chunks, marks));

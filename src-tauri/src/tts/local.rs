@@ -269,7 +269,8 @@ impl ModelFiles {
     /// Where `text` is cut into sentences and clauses.
     pub fn marks(&self, text: &str) -> &'static Marks {
         match language_for(self.language, text) {
-            VoiceLanguage::Japanese | VoiceLanguage::Mandarin => &Marks::CJK,
+            VoiceLanguage::Japanese => &Marks::CJK,
+            VoiceLanguage::Mandarin => &Marks::CHINESE,
             VoiceLanguage::Hindi => &Marks::HINDI,
             _ => &Marks::DEFAULT,
         }
@@ -1973,7 +1974,7 @@ mod tests {
             xiaobei.max_chunk_chars("It works. Try it now."),
             MAX_CHUNK_CHARS
         );
-        assert_eq!(xiaobei.marks("今天的天气非常好。"), &Marks::CJK);
+        assert_eq!(xiaobei.marks("今天的天气非常好。"), &Marks::CHINESE);
         assert_eq!(
             xiaobei.max_chunk_chars("今天的天气非常好。"),
             zh::MAX_CHUNK_CHARS
