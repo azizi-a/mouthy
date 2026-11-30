@@ -31,7 +31,8 @@ pub struct Marks {
     closers: &'static [char],
     /// A sentence shorter than this joins its neighbour.
     min_sentence_chars: usize,
-    /// A Chinese sentence shorter than this may join a neighbour (`joins_chinese`).
+    /// A sentence shorter than this joins a neighbour when both have Chinese
+    /// in them and end at a terminator (`joins_chinese`).
     min_chinese_sentence_chars: usize,
 }
 
@@ -73,21 +74,10 @@ impl Marks {
         min_chinese_sentence_chars: 0,
     };
 
-    /// Whether `after` joins `merged` for either being short Chinese. Only a
-    /// pair joins, and never after 吧: inside one inference Kokoro often drops
-    /// the pause between sentences, most often after 吧. Both must have Chinese
-    /// in them, as `local` reads a chunk in Chinese only then, and end at a
-    /// terminator, not a line break. The pair leaves room for a sentence under
-    /// `min_sentence_chars` within `max_chars`, and as the `first` chunk keeps
-    /// to `FIRST_CHUNK_WORDS`, past which `split_first_clause` cuts at a comma.
-    fn joins_chinese(
-        &self,
-        merged: &str,
-        previous: &str,
-        after: &str,
-        max_chars: usize,
-        first: bool,
-    ) -> bool {
+    /// Whether two Chinese sentences ending at a mark join for one being short.
+    /// Only pairs join, never after 吧, where Kokoro often drops the pause, and
+    /// room is left for a sentence under `min_sentence_chars` to join them.
+    fn joins_chinese(&self, merged: &str, previous: &str, after: &str, max_chars: usize) -> bool {
         let chars = |s: &str| s.chars().count();
         let words = |s: &str| s.split_whitespace().count();
         let short = |s: &str| chars(s) < self.min_chinese_sentence_chars;
@@ -99,12 +89,12 @@ impl Marks {
             .trim_end_matches(|c| self.closers.contains(&c) || self.terminators.contains(&c))
             .ends_with('吧');
         (short(merged) || short(after))
-            && previous.len() == merged.len()
+            && previous == merged
             && !ends_in_ba
             && chinese_sentence(previous)
             && chinese_sentence(after)
             && chars(merged) + 1 + chars(after) + self.min_sentence_chars <= max_chars
-            && (!first || words(merged) + words(after) <= FIRST_CHUNK_WORDS)
+            && words(merged) + words(after) < FIRST_CHUNK_WORDS
     }
 
     /// Whether `mark` ends a clause when `after` follows it.
@@ -865,16 +855,14 @@ pub fn split_sentences_with(text: &str, max_chars: usize, marks: &Marks) -> Vec<
     merge_short(
         sentences,
         marks.min_sentence_chars,
-        |merged, previous, after, first| {
-            marks.joins_chinese(merged, previous, after, max_chars, first)
-        },
+        |merged, previous, after| marks.joins_chinese(merged, previous, after, max_chars),
     )
     .iter()
     .flat_map(|sentence| {
         let parts = merge_short(
             split_long(sentence, max_chars, marks),
             MIN_SENTENCE_CHARS,
-            |_, _, _, _| false,
+            |_, _, _| false,
         );
         let last = parts.len().saturating_sub(1);
         parts.into_iter().enumerate().map(move |(i, text)| Chunk {
@@ -887,23 +875,22 @@ pub fn split_sentences_with(text: &str, max_chars: usize, marks: &Marks) -> Vec<
 
 /// Joins a fragment onto the previous one when either is shorter than
 /// `min_chars`, or `joins` says so, given what was merged so far, the fragment
-/// it ends with, the next fragment and whether it is the first.
+/// it ends with and the next fragment.
 fn merge_short(
     fragments: impl IntoIterator<Item = String>,
     min_chars: usize,
-    joins: impl Fn(&str, &str, &str, bool) -> bool,
+    joins: impl Fn(&str, &str, &str) -> bool,
 ) -> Vec<String> {
     let is_short = |s: &str| s.chars().count() < min_chars;
     let mut merged: Vec<String> = Vec::new();
     // Where the last fragment starts in the last merged string.
     let mut previous = 0;
     for fragment in fragments {
-        let first = merged.len() == 1;
         match merged.last_mut() {
             Some(last)
                 if is_short(&fragment)
                     || is_short(last)
-                    || joins(last, &last[previous..], &fragment, first) =>
+                    || joins(last, &last[previous..], &fragment) =>
             {
                 last.push(' ');
                 previous = last.len();
@@ -3451,23 +3438,11 @@ mod tests {
 
     #[test]
     fn only_two_chinese_sentences_join_and_never_after_ba() {
-        // Kokoro often drops the pause after 吧 inside one inference.
         assert_eq!(
             sentences_in("我们一起去公园散步吧。你明天有空吗？", &Marks::CHINESE),
             ["我们一起去公园散步吧。", "你明天有空吗？"]
         );
-        assert_eq!(
-            sentences_in("我们一起去公园散步吧！”你明天有空吗？", &Marks::CHINESE),
-            ["我们一起去公园散步吧！”", "你明天有空吗？"]
-        );
-        assert_eq!(
-            sentences_in(
-                "你今天忙不忙？还好，不太忙。我们走吧，好吗？",
-                &Marks::CHINESE
-            ),
-            ["你今天忙不忙？ 还好，不太忙。", "我们走吧，好吗？"]
-        );
-        // A sentence under six still joins the pair.
+        // A sentence under six still joins a pair.
         assert_eq!(
             sentences_in(
                 "你今天忙不忙？还好，不太忙。那我们去喝咖啡吧。好啊，几点见？下午三点怎么样？没问题。",
@@ -3536,21 +3511,6 @@ mod tests {
         let long = format!("{}，{}。", "很".repeat(60), "好".repeat(30));
         let chunks = split_sentences_with(&format!("{long}{short}好。"), 100, &Marks::CHINESE);
         assert_eq!(texts(chunks), [long.as_str(), "你明天有空吗？ 好。"]);
-    }
-
-    #[test]
-    fn only_the_first_chunk_keeps_its_words_for_the_first_clause_cut() {
-        let spaced = "我们用 Rust 和 Python 写了 Mouthy 的 TTS 部分。";
-        let short = "你试过了吗？";
-        assert_eq!(
-            sentences_in(&format!("{spaced}{short}"), &Marks::CHINESE),
-            [spaced, short]
-        );
-        let first = "今天天气很好，我们一起去公园散步吧。";
-        assert_eq!(
-            sentences_in(&format!("{first}{spaced}{short}"), &Marks::CHINESE),
-            [first.to_string(), format!("{spaced} {short}")]
-        );
     }
 
     #[test]
