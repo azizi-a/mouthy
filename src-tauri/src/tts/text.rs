@@ -31,8 +31,8 @@ pub struct Marks {
     closers: &'static [char],
     /// A sentence shorter than this joins its neighbour.
     min_sentence_chars: usize,
-    /// A sentence shorter than this joins a neighbour when both have Chinese
-    /// in them and end at a terminator (`joins_chinese`).
+    /// A Chinese sentence shorter than this pairs with a neighbour, not after
+    /// 吧 (`joins_chinese`).
     min_chinese_sentence_chars: usize,
 }
 
@@ -59,8 +59,8 @@ impl Marks {
         min_sentence_chars: 6,
         min_chinese_sentence_chars: 0,
     };
-    /// `CJK` marks, but a Chinese sentence under 10 characters joins another:
-    /// read alone, a short sentence's first third tone starts high, without its dip.
+    /// `CJK` marks, but a Chinese sentence under 10 characters pairs with
+    /// another, not after 吧: read alone, its first third tone starts high.
     pub const CHINESE: Marks = Marks {
         min_chinese_sentence_chars: 10,
         ..Marks::CJK
@@ -3413,7 +3413,7 @@ mod tests {
     }
 
     #[test]
-    fn a_chinese_sentence_under_ten_characters_joins_its_neighbour() {
+    fn a_chinese_sentence_under_ten_characters_pairs_with_a_neighbour() {
         let first = "我们下午一起去公园散步。";
         // Nine characters, the mark counted, join the sentence before.
         assert_eq!(
@@ -3442,6 +3442,10 @@ mod tests {
             sentences_in("我们一起去公园散步吧。你明天有空吗？", &Marks::CHINESE),
             ["我们一起去公园散步吧。", "你明天有空吗？"]
         );
+        assert_eq!(
+            sentences_in("我们一起去公园散步吧！”你明天有空吗？", &Marks::CHINESE),
+            ["我们一起去公园散步吧！”", "你明天有空吗？"]
+        );
         // A sentence under six still joins a pair.
         assert_eq!(
             sentences_in(
@@ -3454,6 +3458,16 @@ mod tests {
                 "好啊，几点见？ 下午三点怎么样？ 没问题。"
             ]
         );
+    }
+
+    #[test]
+    fn a_run_of_short_chinese_sentences_is_read_in_pairs() {
+        let sentence = "我明天，去公园。";
+        let chunks = split_first_clause(
+            split_sentences_with(&sentence.repeat(10), 100, &Marks::CHINESE),
+            &Marks::CHINESE,
+        );
+        assert_eq!(texts(chunks), vec![[sentence; 2].join(" "); 5]);
     }
 
     #[test]
