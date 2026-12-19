@@ -2,6 +2,14 @@
 
 All notable changes to this project are documented here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## Unreleased
+
+### Fixed
+
+- KDE Plasma remembers the tray icon's settings, such as keeping it hidden, between launches.
+- `--debug` no longer hangs at start-up.
+- Screen readers name each switch and slider in Settings.
+
 ## 0.6.0 — 2026-12-19
 
 Linux on Wayland, and voices that read their own language: Spanish, French, Italian, Brazilian Portuguese, Hindi, Japanese and Mandarin. Mouthy is still not signed or notarised and does not update itself.
