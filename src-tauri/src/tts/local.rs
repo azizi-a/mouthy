@@ -83,31 +83,6 @@ const SPACE_ID: i64 = 16;
 /// `;:,.!?—…`: where a long input can be cut without breaking a phrase.
 const PAUSE_IDS: &[i64] = &[1, 2, 3, 4, 5, 6, 9, 10];
 
-/// misaki-rs 0.6 lexicons tie diphthongs and affricates with U+200D, eSpeak
-/// style; Kokoro was trained on misaki's single-symbol forms.
-pub(super) const TIES_COMMON: &[(&str, &str)] = &[
-    ("e\u{200d}ɪ", "A"),
-    ("a\u{200d}ɪ", "I"),
-    ("a\u{200d}ʊ", "W"),
-    ("ɔ\u{200d}ɪ", "Y"),
-    ("d\u{200d}ʒ", "ʤ"),
-    ("t\u{200d}ʃ", "ʧ"),
-    ("ə\u{200d}l", "ᵊl"),
-    ("ɬ", "l"),
-];
-const TIES_GB: &[(&str, &str)] = &[
-    ("ə\u{200d}ʊ", "Q"),
-    ("i\u{200d}ə", "ɪə"),
-    ("e\u{200d}ə", "ɛː"),
-];
-/// Runs in order: `ː‍ɹ` must go before every other `ː` is dropped.
-const TIES_US: &[(&str, &str)] = &[
-    ("o\u{200d}ʊ", "O"),
-    ("ː\u{200d}ɹ", "ɹ"),
-    ("ː", ""),
-    ("n\u{329}", "ᵊn"),
-];
-
 /// Only one ONNX Runtime environment may exist per process, and it must
 /// outlive every session, so it is built once and never dropped.
 static ENVIRONMENT: OnceLock<Result<Environment, String>> = OnceLock::new();
@@ -164,13 +139,6 @@ impl Dialect {
         match self {
             Dialect::British => Language::EnglishGB,
             Dialect::American => Language::EnglishUS,
-        }
-    }
-
-    fn ties(self) -> &'static [(&'static str, &'static str)] {
-        match self {
-            Dialect::British => TIES_GB,
-            Dialect::American => TIES_US,
         }
     }
 }
@@ -1001,7 +969,7 @@ fn text_to_phonemes(
     let (raw, _) = g2p
         .g2p(&reading(g2p, names, text, language))
         .map_err(|e| format!("Cannot phonemise the text: {e}"))?;
-    Ok(to_kokoro_phonemes(&raw, Dialect::of(language)))
+    Ok(tidy_spacing(&raw))
 }
 
 /// The symbols the local voice for `files` reads each of `texts` as, without
@@ -1184,21 +1152,8 @@ fn is_spaced_dash(before: &str, after: &str) -> bool {
         && !joins_numbers(before, after)
 }
 
-/// Turns misaki-rs output into the symbols Kokoro was trained on: tied
-/// diphthongs and affricates become single symbols, and spacing follows
-/// misaki's Python output.
-fn to_kokoro_phonemes(raw: &str, dialect: Dialect) -> String {
-    let untied = TIES_COMMON
-        .iter()
-        .chain(dialect.ties())
-        .fold(raw.to_string(), |s, (from, to)| s.replace(from, to))
-        // Triphthongs such as `a‍ɪ‍ə` keep their second tie.
-        .replace('\u{200d}', "");
-    tidy_spacing(&untied)
-}
-
-/// misaki-rs ends every token with a space, punctuation included; Kokoro was
-/// trained with punctuation attached to the word before it.
+/// misaki-rs leaves a space where a symbol read as nothing; Kokoro was
+/// trained on single spaces, with punctuation attached to the word before it.
 fn tidy_spacing(phonemes: &str) -> String {
     let mut out = String::with_capacity(phonemes.len());
     for c in phonemes.chars() {
@@ -1295,35 +1250,6 @@ mod tests {
     use misaki_rs::Fallback;
     use std::collections::{BTreeSet, HashMap};
 
-    fn kokoro(raw: &str, dialect: Dialect) -> String {
-        to_kokoro_phonemes(raw, dialect)
-    }
-
-    #[test]
-    fn british_ties_become_single_symbols() {
-        // The triphthong's second tie has no symbol of its own.
-        assert_eq!(
-            kokoro("ɡˈə\u{200d}ʊ fa\u{200d}ɪ\u{200d}ə", Dialect::British),
-            "ɡˈQ fIə"
-        );
-    }
-
-    #[test]
-    fn american_ties_become_single_symbols() {
-        // `ː‍ɹ` must be replaced before every other `ː` is dropped.
-        assert_eq!(
-            kokoro("bˈɜː\u{200d}ɹd fˈɑːðɚ", Dialect::American),
-            "bˈɜɹd fˈɑðɚ"
-        );
-    }
-
-    #[test]
-    fn gb_ties_stay_british() {
-        // US-only rows must not touch British output, and vice versa.
-        assert_eq!(kokoro("ɡˈo\u{200d}ʊ fˈɑː", Dialect::British), "ɡˈoʊ fˈɑː");
-        assert_eq!(kokoro("ɡˈə\u{200d}ʊ", Dialect::American), "ɡˈəʊ");
-    }
-
     #[test]
     fn spacing_collapses_runs_and_trims() {
         assert_eq!(tidy_spacing("  a   b  "), "a b");
@@ -1360,10 +1286,10 @@ mod tests {
         })
     }
 
-    fn unmapped(dialect: Dialect, lexicons: &[HashMap<String, PhonemeEntry>]) -> BTreeSet<char> {
+    fn unmapped(lexicons: &[HashMap<String, PhonemeEntry>]) -> BTreeSet<char> {
         let mut missing = BTreeSet::new();
         for phonemes in lexicons.iter().flat_map(lexicon_symbols) {
-            for c in kokoro(phonemes, dialect).chars() {
+            for c in phonemes.chars() {
                 if !VOCAB.iter().any(|(symbol, _)| *symbol == c) {
                     missing.insert(c);
                 }
@@ -1378,7 +1304,7 @@ mod tests {
             misaki_rs::data::load_gb_gold(),
             misaki_rs::data::load_gb_silver(),
         ];
-        assert_eq!(unmapped(Dialect::British, &lexicons), BTreeSet::new());
+        assert_eq!(unmapped(&lexicons), BTreeSet::new());
     }
 
     #[test]
@@ -1387,7 +1313,7 @@ mod tests {
             misaki_rs::data::load_us_gold(),
             misaki_rs::data::load_us_silver(),
         ];
-        assert_eq!(unmapped(Dialect::American, &lexicons), BTreeSet::new());
+        assert_eq!(unmapped(&lexicons), BTreeSet::new());
     }
 
     #[test]
@@ -1399,7 +1325,7 @@ mod tests {
             "Is this your coat, or hers?",
         ] {
             let (raw, _) = g2p.g2p(text).unwrap();
-            let phonemes = to_kokoro_phonemes(&raw, Dialect::British);
+            let phonemes = tidy_spacing(&raw);
             let (ids, dropped) = token_ids(&phonemes);
             assert_eq!(dropped, 0, "{text} -> {phonemes}");
             assert!(!ids.is_empty());
@@ -1533,7 +1459,7 @@ mod tests {
             let (raw, _) = g2p.g2p(text).unwrap();
             assert_eq!(
                 read(&g2p, VoiceLanguage::BritishEnglish, text),
-                to_kokoro_phonemes(&raw, Dialect::British),
+                tidy_spacing(&raw),
                 "{text}"
             );
         }
@@ -2693,7 +2619,7 @@ mod tests {
                     VoiceLanguage::BritishEnglish,
                 ))
                 .unwrap();
-            let phonemes = to_kokoro_phonemes(&raw, Dialect::British);
+            let phonemes = tidy_spacing(&raw);
             let words = std::mem::take(&mut *unknown.lock().unwrap());
             println!("{text}\n  {phonemes}\n  not in the lexicon: {words:?}");
             assert_eq!(token_ids(&phonemes).1, 0, "{text}");

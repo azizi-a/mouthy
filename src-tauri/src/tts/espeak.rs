@@ -5,7 +5,7 @@
 //! never links, downloads or ships it.
 
 use super::catalog::VoiceLanguage;
-use super::local::{in_vocab, Dialect, TIES_COMMON};
+use super::local::{in_vocab, Dialect};
 use super::text::CLOSERS;
 use crate::program;
 use log::{debug, info, warn};
@@ -57,6 +57,18 @@ const SYMBOLS: &[(&str, &str)] = &[
     ("ʔ", "t"),
 ];
 /// After a glottal stop, a syllabic n is a plain n: "button" is `bˈʌtn`.
+/// eSpeak ties diphthongs and affricates with U+200D; Kokoro was trained on
+/// misaki's single symbols.
+const TIES: &[(&str, &str)] = &[
+    ("e\u{200d}ɪ", "A"),
+    ("a\u{200d}ɪ", "I"),
+    ("a\u{200d}ʊ", "W"),
+    ("ɔ\u{200d}ɪ", "Y"),
+    ("d\u{200d}ʒ", "ʤ"),
+    ("t\u{200d}ʃ", "ʧ"),
+    ("ə\u{200d}l", "ᵊl"),
+    ("ɬ", "l"),
+];
 const GLOTTAL_N: &[(&str, &str)] = &[("ʔˌn\u{329}", "ʔn"), ("ʔn\u{329}", "ʔn")];
 const GB: &[(&str, &str)] = &[
     ("ə\u{200d}ʊ", "Q"),
@@ -528,7 +540,7 @@ fn to_kokoro(ipa: &str, dialect: Dialect) -> (String, usize) {
     let words = ipa.split_whitespace().collect::<Vec<_>>().join(" ");
     let mapped = GLOTTAL_N
         .iter()
-        .chain(TIES_COMMON)
+        .chain(TIES)
         .chain(dialect_rules)
         .chain(SYMBOLS)
         .fold(words, |s, (from, to)| s.replace(from, to));
