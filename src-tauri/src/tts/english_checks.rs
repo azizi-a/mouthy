@@ -130,39 +130,34 @@ fn corpora() -> (PathBuf, Vec<(String, String)>) {
     (dir, sentences)
 }
 
-/// Records the words a fallback answered or declined.
+/// Records the words a fallback answered.
 struct Recording {
     inner: Spell,
     answered: Arc<Mutex<Vec<String>>>,
-    declined: Arc<Mutex<Vec<String>>>,
 }
 
 impl Fallback for Recording {
     fn phonemize(&self, word: &str) -> Result<String, FallbackError> {
         let said = self.inner.phonemize(word);
-        let log = if said.is_ok() {
-            &self.answered
-        } else {
-            &self.declined
-        };
-        log.lock().unwrap().push(word.to_string());
+        if said.is_ok() {
+            self.answered.lock().unwrap().push(word.to_string());
+        }
         said
     }
 }
 
-/// The session's G2P with its fallback recorded.
-fn recorded(dialect: Dialect) -> (G2P, Arc<Mutex<Vec<String>>>, Arc<Mutex<Vec<String>>>) {
+/// The session's G2P with its fallback's answers recorded.
+fn recorded(dialect: Dialect) -> (G2P, Arc<Mutex<Vec<String>>>) {
     let spellings = Arc::new(OnceLock::new());
-    let (answered, declined) = (Arc::default(), Arc::default());
+    let answered = Arc::default();
     let fallback = Recording {
         inner: Spell(spellings.clone()),
         answered: Arc::clone(&answered),
-        declined: Arc::clone(&declined),
     };
     let mut g2p = G2P::with_fallback(dialect.language(), Some(Box::new(fallback)));
     let _ = spellings.set(Spellings::of(&g2p));
     supplement::add(&mut g2p.lexicon, dialect);
-    (g2p, answered, declined)
+    (g2p, answered)
 }
 
 /// Overrides Mouthy spelled letter by letter inside a joined word.
@@ -196,7 +191,7 @@ fn no_word_0_6_read_is_lost() {
     for (dialect, name) in DIALECTS {
         let list = std::fs::read_to_string(dir.join(format!("known-to-0.6-{name}.txt"))).unwrap();
         let known_to_0_6: BTreeSet<&str> = list.lines().collect();
-        let (g2p, answered, _) = recorded(dialect);
+        let (g2p, answered) = recorded(dialect);
         let mut lost = BTreeSet::new();
         let mut names_read = 0;
         for (id, sentence) in &sentences {
@@ -240,7 +235,7 @@ fn no_word_0_6_read_is_lost() {
 fn the_fallback_answers_only_plain_words_and_loses_nothing() {
     let (_, sentences) = corpora();
     for (dialect, name) in DIALECTS {
-        let (with, answered, _) = recorded(dialect);
+        let (with, answered) = recorded(dialect);
         let mut without = G2P::new(dialect.language());
         supplement::add(&mut without.lexicon, dialect);
         let mut problems = Vec::new();
