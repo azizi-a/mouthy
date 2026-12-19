@@ -1145,6 +1145,13 @@ fn plain_text(text: &str, language: VoiceLanguage) -> String {
             '[' => out.push('('),
             ']' => out.push(')'),
             '’' | '‘' | 'ʼ' => out.push('\''),
+            // An acute accent typed for an apostrophe ("doesn´t").
+            '´' if fold
+                && out.ends_with(|c: char| c.is_alphabetic())
+                && text[i + c.len_utf8()..].starts_with(char::is_alphabetic) =>
+            {
+                out.push('\'')
+            }
             // misaki keeps these in Chinese, and Kokoro has tokens for them.
             '“' | '”' if language == VoiceLanguage::Mandarin => out.push(c),
             '“' | '”' | '„' => out.push('"'),
@@ -1426,6 +1433,7 @@ mod tests {
             ("naïve", "naive"),
             ("ﬁnal", "final"),
             ("donʼt", "don't"),
+            ("doesn´t", "doesn't"),
             ("‘Café’", "'Cafe'"),
         ] {
             let (read, _) = g2p.g2p(&plain_english(typed)).unwrap();
