@@ -127,7 +127,10 @@ pub(super) fn read_unknown_words(text: &str, lexicon: &Lexicon, names: Names) ->
             c if c.is_alphabetic() => {
                 let len = word_len(&text[i..]);
                 let said = (!lone_bracket)
-                    .then(|| said_at(text, i, len, lexicon, names))
+                    .then(|| {
+                        said_at(text, i, len, lexicon, names)
+                            .or_else(|| spelled_in_joined_word(text, i, len, lexicon))
+                    })
                     .flatten();
                 match said {
                     Some((end, said)) => {
@@ -147,9 +150,34 @@ pub(super) fn read_unknown_words(text: &str, lexicon: &Lexicon, names: Names) ->
     out
 }
 
+/// Letters misaki-rs cannot read, joined to digits or symbols in one word
+/// ("sha256", "mp3", "adder/src"), spelled by name. misaki-rs reads such a
+/// word as a whole, so a fallback answer would replace the parts it read.
+fn spelled_in_joined_word(
+    text: &str,
+    i: usize,
+    len: usize,
+    lexicon: &Lexicon,
+) -> Option<(usize, String)> {
+    let word = &text[i..i + len];
+    let joins = |c: Option<char>| {
+        c.is_some_and(|c| !c.is_whitespace() && !".,;:!?'\"“”‘’()[]{}—–…".contains(c))
+    };
+    if word.len() < 2
+        || word.len() > LONGEST_WORD
+        || !word.bytes().all(|b| b.is_ascii_alphabetic())
+        || !(joins(text[..i].chars().next_back()) || joins(text[i + len..].chars().next()))
+        || misaki_reads(word, lexicon)
+    {
+        return None;
+    }
+    let phonemes = initialism(&word.to_ascii_uppercase(), lexicon)?;
+    Some((i + len, format!("[{word}](/{phonemes}/)")))
+}
+
 /// The length of a `[text](feature)` override at the start of `text`, as
 /// misaki-rs finds them.
-fn override_len(text: &str) -> Option<usize> {
+pub(super) fn override_len(text: &str) -> Option<usize> {
     let close = text.find(']').filter(|&at| at > 1)?;
     let feature = text[close + 1..].strip_prefix('(')?;
     Some(close + 2 + feature.find(')')? + 1)
@@ -157,7 +185,7 @@ fn override_len(text: &str) -> Option<usize> {
 
 /// The length of the word at the start of `text` as misaki-rs's tokeniser
 /// cuts it: letters, with apostrophes between them ("changelog's").
-fn word_len(text: &str) -> usize {
+pub(super) fn word_len(text: &str) -> usize {
     let mut len = 0;
     let mut chars = text.char_indices().peekable();
     while let Some((at, c)) = chars.next() {
@@ -403,6 +431,7 @@ fn read(word: &str, lexicon: &Lexicon, letters_first: bool) -> Option<String> {
         .or_else(|| suffixed(word, lexicon, true))
         .or_else(|| compound(word, lexicon))
         .or_else(|| plural(word, lexicon, letters_first))
+        .or_else(|| inflected(word, lexicon))
         .or_else(|| letters_first.then(|| lettered(word, lexicon)).flatten())
         .map(with_primary)
 }
@@ -481,6 +510,35 @@ fn plural(word: &str, lexicon: &Lexicon, letters_first: bool) -> Option<String> 
     let phonemes = read(stem, lexicon, letters_first)
         .or_else(|| read(stem.strip_suffix('e')?, lexicon, letters_first))?;
     Some(lexicon.append_s(&phonemes))
+}
+
+/// Endings misaki-rs's stem rules miss: "-ied" and "-ies" after a "y" word
+/// ("copied", "queries"), and a doubled consonant before "-ed" or "-ing"
+/// ("logged", "mapping").
+fn inflected(word: &str, lexicon: &Lexicon) -> Option<String> {
+    if let Some(stem) = word.strip_suffix("ied") {
+        return Some(lexicon.append_ed(&known(&format!("{stem}y"), lexicon)?));
+    }
+    if let Some(stem) = word.strip_suffix("ies") {
+        return Some(lexicon.append_s(&known(&format!("{stem}y"), lexicon)?));
+    }
+    let (stem, ing) = match word.strip_suffix("ed") {
+        Some(stem) => (stem, false),
+        None => (word.strip_suffix("ing")?, true),
+    };
+    let bytes = stem.as_bytes();
+    let doubled = bytes.len() >= 3
+        && bytes[bytes.len() - 1] == bytes[bytes.len() - 2]
+        && b"bdgklmnprtvz".contains(&bytes[bytes.len() - 1]);
+    if !doubled {
+        return None;
+    }
+    let said = known(&stem[..stem.len() - 1], lexicon)?;
+    if ing {
+        lexicon.append_ing(&said)
+    } else {
+        Some(lexicon.append_ed(&said))
+    }
 }
 
 /// Letters said by name before a word: one vowel but "a" or "y" ("E book"),
