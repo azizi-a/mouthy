@@ -119,7 +119,7 @@ Mouthy targets Wayland. It has been run on one laptop: Bazzite with KDE Plasma o
 ### Install on Linux
 
 - **AppImage**, best on immutable distributions such as Bazzite: keep it at a path that will not change, such as `~/Applications/Mouthy.AppImage`, because desktop shortcuts and Launch on Startup store that path. Make it executable with `chmod +x ~/Applications/Mouthy.AppImage`.
-- **rpm** on Fedora: `sudo dnf install ./Mouthy-*.x86_64.rpm`.
+- **rpm** on Fedora: `sudo dnf install ./Mouthy-*.x86_64.rpm`. The rpm is not signed, so on Fedora 45 plain `rpm -i` refuses it.
 - **deb** on Ubuntu or Debian: `sudo apt install ./Mouthy_*_amd64.deb`.
 
 Mouthy reads the highlighted text and the clipboard with `wl-paste` from **wl-clipboard**, which it does not bundle. Install it with your distribution's package manager, or with `brew install wl-clipboard` on an immutable distribution. Settings → General says whether Mouthy found it.
@@ -150,13 +150,14 @@ The highlighted text is the PRIMARY selection: whatever you last highlighted in 
 
 On Linux most password managers do not mark a password they copy. Mouthy refuses to read the clipboard only when it carries KDE's password hint, so Speak Clipboard may read a copied password aloud.
 
-**In-app hotkeys (optional).** The Event Tap shortcut backend (Settings → Advanced → Experimental Features, then Keyboard Implementation) reads the keyboard itself, which needs your user in the `input` group. Nobody has tested it on Linux yet. Membership lets any program you run read every key you type, passwords included. Add yourself with `sudo usermod -aG input $USER`, then log out and back in. On Fedora Atomic desktops such as Bazzite, copy the group into `/etc/group` first: `grep -E '^input:' /usr/lib/group | sudo tee -a /etc/group`.
+**In-app hotkeys (optional).** The Event Tap shortcut backend (Settings → Advanced → Experimental Features, then Keyboard Implementation) reads the keyboard itself, which needs your user in the `input` group and write access to `/dev/uinput`, for example from a udev rule such as `KERNEL=="uinput", GROUP="input", MODE="0660"`. Without either it registers no hotkey, and only the log says why. Nobody has tested it on Linux yet. Membership lets any program you run read every key you type, passwords included. Add yourself with `sudo usermod -aG input $USER`, then log out and back in. On Fedora Atomic desktops such as Bazzite, copy the group into `/etc/group` first: `grep -E '^input:' /usr/lib/group | sudo tee -a /etc/group`.
 
 ### Overlay, tray and sound on Linux
 
 - In a Wayland session the AppImage runs as a native Wayland app on KDE Plasma and other Wayland desktops, and under XWayland on GNOME: GNOME has no layer shell, and under XWayland the overlay can be placed and kept from taking the keyboard. If the AppImage misbehaves on your desktop, start it with `MOUTHY_GDK_BACKEND=x11` to run it under XWayland; `MOUTHY_GDK_BACKEND=wayland` runs it natively on GNOME. The rpm and deb run natively in every Wayland session.
 - On a desktop with the GTK layer shell, such as KDE Plasma, the overlay sits at the screen's edge by default and starts on. Elsewhere it is an ordinary window and starts off; Settings → General turns it on. It does not take the keyboard from the app you are typing in, except perhaps when Mouthy runs natively on a desktop without the layer shell, such as the rpm or deb on GNOME, where the desktop decides. With the overlay off, notices such as "Nothing selected" go only to the log.
 - The tray icon needs an appindicator library; the AppImage carries one, and the rpm and deb install it. Without one Mouthy runs without a tray: launch it again to open Settings. Whenever no tray icon shows (none installed, Show Tray Icon off, or `--no-tray`), closing Settings quits Mouthy.
+- If the overlay looks faded or half-transparent when Mouthy runs from the rpm or deb on a system with WebKitGTK 2.54 or newer (Fedora 44 and 45), start it with `WEBKIT_DISABLE_DMABUF_RENDERER=0 WEBKIT_DMABUF_RENDERER_FORCE_SHM=1 mouthy`. This is untested in Mouthy.
 - Sound goes through ALSA, which PipeWire serves on current desktops.
 
 ## Known issues
@@ -167,6 +168,7 @@ On Linux most password managers do not mark a password they copy. Mouthy refuses
 - **The first words take longer** when a long first sentence has no early comma.
 - **Short English sentences in Chinese or Japanese text are read one at a time,** each with a full pause after it, where English text on its own would run them together.
 - **A short Chinese sentence read on its own can start its first third tone high,** as when only 你明天有空吗？ is selected: joining a neighbour helps only when there is one.
+- **On Linux the tray icon changes colour only after Mouthy restarts.** It suits the panel theme it finds at start, so after changing the theme (on KDE Plasma, System Settings → Colours & Themes → Global Theme) quit and start Mouthy.
 - **A clipboard larger than 16 MB is not restored;** it keeps the copied selection instead.
 - **Kokoro-FastAPI can hang.** Some input, such as Chinese text with an English voice, leaves the server listening but never replying, so speech fails with a timeout. Restart the server.
 
