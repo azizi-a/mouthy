@@ -7,6 +7,7 @@ All notable changes to this project are documented here. The format follows [Kee
 ### Fixed
 
 - KDE Plasma remembers the tray icon's settings, such as keeping it hidden, between launches.
+- `--debug` no longer hangs at start-up.
 
 ## 0.6.0 — 2026-12-19
 
