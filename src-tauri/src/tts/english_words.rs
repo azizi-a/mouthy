@@ -73,13 +73,18 @@ const SHORT_ENDINGS: &[&str] = &["in", "of", "up"];
 const NOT_LAST: &[&str] = &[
     "ate", "ates", "ion", "ions", "ism", "isms", "ist", "ists", "ite", "ites", "ley",
 ];
-/// Unstressed prefixes ("debounce", "rerender", "unregister").
-const PREFIXES: &[(&str, &str)] = &[("de", "dˌiː"), ("re", "ɹˌiː"), ("un", "ˌʌn")];
+/// Unstressed prefixes, American then British ("debounce", "rerender",
+/// "unregister").
+const PREFIXES: &[(&str, &str, &str)] = &[
+    ("de", "dˌi", "dˌiː"),
+    ("re", "ɹˌi", "ɹˌiː"),
+    ("un", "ˌʌn", "ˌʌn"),
+];
 /// Unstressed suffixes, American then British ("hashable", "tokenizer",
 /// "Kingsley"), after a word that may have lost a final "e" ("parsable").
 const SUFFIXES: &[(&str, &str, &str)] = &[
-    ("able", "əbə\u{200d}l", "əbə\u{200d}l"),
-    ("er", "ɚ", "ə"),
+    ("able", "əbᵊl", "əbᵊl"),
+    ("er", "əɹ", "ə"),
     ("ley", "li", "li"),
 ];
 /// Consonants an English word can start with before its first vowel; any
@@ -482,7 +487,9 @@ fn phonemes_of(word: &str, lexicon: &Lexicon) -> Option<String> {
 
 /// A prefix and a word; with `nested`, the word may take a suffix.
 fn prefixed(word: &str, lexicon: &Lexicon, nested: bool) -> Option<String> {
-    PREFIXES.iter().find_map(|&(prefix, said)| {
+    let british = lexicon.lang == Language::EnglishGB;
+    PREFIXES.iter().find_map(|&(prefix, american, english)| {
+        let said = if british { english } else { american };
         let rest = word.strip_prefix(prefix)?;
         let rest = known(rest, lexicon)
             .or_else(|| nested.then(|| suffixed(rest, lexicon, false)).flatten())
@@ -704,7 +711,7 @@ fn inflection_stems(word: &str) -> Vec<String> {
 mod tests {
     use super::*;
     use crate::settings::ModelVariant;
-    use crate::tts::local::{phonemes_without_espeak, ModelFiles};
+    use crate::tts::local::{english_g2p, phonemes_without_espeak, Dialect, ModelFiles};
     use misaki_rs::G2P;
     use std::path::Path;
     use std::sync::OnceLock;
@@ -713,8 +720,8 @@ mod tests {
         static BRITISH: OnceLock<G2P> = OnceLock::new();
         static AMERICAN: OnceLock<G2P> = OnceLock::new();
         [
-            BRITISH.get_or_init(|| G2P::new(Language::EnglishGB)),
-            AMERICAN.get_or_init(|| G2P::new(Language::EnglishUS)),
+            BRITISH.get_or_init(|| english_g2p(Dialect::British)),
+            AMERICAN.get_or_init(|| english_g2p(Dialect::American)),
         ]
     }
 
