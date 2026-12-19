@@ -4,8 +4,17 @@ All notable changes to this project are documented here. The format follows [Kee
 
 ## Unreleased
 
+### Changed
+
+- English voices say a word by what it means in the sentence: "I read it yesterday" and "voices read aloud", "the live stream" and "where I live", "close the door" and "close by", and likewise use, present, record, object, wind, tear, wound and dove.
+- English sounds closer to the readings Kokoro was trained on: American voices say the r in words such as first, word and server, and British voices drop it at the end of words such as after and error and say path, last and one as British speakers do.
+- A year in a date is read as a year ("twenty twenty-six").
+- Mouthy is about 12 MB smaller.
+
 ### Fixed
 
+- Kokoro is said as a word instead of spelled out.
+- A word typed with an acute accent for its apostrophe, such as doesn´t, is read as one word.
 - KDE Plasma remembers the tray icon's settings, such as keeping it hidden, between launches.
 - `--debug` no longer hangs at start-up.
 - Screen readers name each switch and slider in Settings.
