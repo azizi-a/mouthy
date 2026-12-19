@@ -29,6 +29,7 @@ interface RangeInputProps {
   step: number;
   disabled?: boolean;
   className?: string;
+  ariaLabel?: string;
 }
 
 export const RangeInput: React.FC<RangeInputProps> = ({
@@ -40,6 +41,7 @@ export const RangeInput: React.FC<RangeInputProps> = ({
   step,
   disabled = false,
   className = "",
+  ariaLabel,
 }) => {
   const fill = ((value - min) / (max - min)) * 100;
   const input = useRef<HTMLInputElement>(null);
@@ -61,6 +63,7 @@ export const RangeInput: React.FC<RangeInputProps> = ({
     <input
       ref={input}
       type="range"
+      aria-label={ariaLabel}
       min={min}
       max={max}
       step={step}
@@ -109,6 +112,7 @@ export const Slider: React.FC<SliderProps> = ({
             max={max}
             step={step}
             disabled={disabled}
+            ariaLabel={label}
           />
           {showValue && (
             <span className="text-sm font-medium text-text/90 w-12 text-end">
