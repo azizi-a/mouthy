@@ -1,4 +1,4 @@
-# Assembled by hand from: the repository LICENSE and NOTICE; each crate's licence file as published on crates.io; hexgrad/misaki's LICENSE; polm/cutlet's and Greatdane/Convert-Numbers-to-Japanese's LICENSE; jpreprocess/jpreprocess's, jpreprocess/jlabel's and lindera/lindera's LICENSE and jpreprocess's NOTICE; the jpreprocess-naist-jdic crate's NOTICE.txt; the LICENSE of cedarwood 0.4.6, facebook/zstd 1.5.7, gyscos/zstd-rs, fxsjy/jieba, mozillazg/pinyin-data, mozillazg/phrase-pinyin-data 0.19.0, pypinyin 0.55.0, stefantaubert/pinyin-to-ipa and cn2an 0.5.24; the Kokoro-82M model cards; microsoft/onnxruntime's LICENSE and ThirdPartyNotices.txt at tag v1.31.0; Debian's copyright files for the Ubuntu 24.04 libraries in the Linux AppImage.
+# Assembled by hand from: the repository LICENSE and NOTICE; each crate's licence file as published on crates.io; hexgrad/misaki's LICENSE; spaCy 3.8.5's LICENSE and the en_core_web_sm 3.8.0 model's LICENSE and LICENSES_SOURCES; polm/cutlet's and Greatdane/Convert-Numbers-to-Japanese's LICENSE; jpreprocess/jpreprocess's, jpreprocess/jlabel's and lindera/lindera's LICENSE and jpreprocess's NOTICE; the jpreprocess-naist-jdic crate's NOTICE.txt; the LICENSE of cedarwood 0.4.6, facebook/zstd 1.5.7, gyscos/zstd-rs, fxsjy/jieba, mozillazg/pinyin-data, mozillazg/phrase-pinyin-data 0.19.0, pypinyin 0.55.0, stefantaubert/pinyin-to-ipa and cn2an 0.5.24; the Kokoro-82M model cards; microsoft/onnxruntime's LICENSE and ThirdPartyNotices.txt at tag v1.31.0; Debian's copyright files for the Ubuntu 24.04 libraries in the Linux AppImage.
 
 MOUTHY: LICENCE AND THIRD-PARTY NOTICES
 
@@ -103,12 +103,16 @@ SOFTWARE.
 misaki-rs
 ==============================================================================
 
-Version: 0.6.0
+Version: 0.12.0, and lexicon data from 0.6.0
 Licence: MIT
 Copyright: (c) 2026 Michele Yin
 Source: https://github.com/MicheleYin/misaki-rs
 
-A Rust port of hexgrad's misaki; its lexicons and tagger come from misaki (next entry).
+A Rust port of hexgrad's misaki; its lexicons come from misaki (next entry),
+its tagger and tokenizer rules from spaCy (below). Mouthy also ships the word
+forms of misaki-rs 0.6.0's lexicons that 0.12.0 lacks, rewritten in 0.12.0's
+symbols (tts/data/supplement-*.tsv.gz); 0.6.0 extended misaki's lexicons
+"using eSpeak", as its README says.
 
 ------------------------------------------------------------------------------
 
@@ -142,9 +146,10 @@ Licence: Apache-2.0
 Copyright: hexgrad
 Source: https://github.com/hexgrad/misaki
 
-Origin of the English lexicons and tagger that misaki-rs bundles, and of the
-Japanese kana table and Mandarin tables Mouthy ports (from cutlet, num2kana
-and pinyin-to-ipa, below).
+Origin of the English lexicons that misaki-rs bundles, and of the Japanese
+kana table and Mandarin tables Mouthy ports (from cutlet, num2kana and
+pinyin-to-ipa, below). Its silver lexicon was generated with espeak-ng 1.52
+and filtered against the gold one (hexgrad/misaki#51).
 The Apache License 2.0 text below also applies to cpal and Kokoro-82M,
 and is one of the two licences offered by ort, ort-sys and rodio.
 
@@ -353,6 +358,66 @@ and is one of the two licences offered by ort, ort-sys and rodio.
    limitations under the License.
 
 ==============================================================================
+spaCy and en_core_web_sm
+==============================================================================
+
+Version: spaCy's English tokenizer rules and norm tables; en_core_web_sm 3.8.0
+Licence: MIT
+Copyright: (C) 2016-2024 ExplosionAI GmbH, 2016 spaCy GmbH, 2015 Matthew Honnibal; model (c) 2021 ExplosionAI GmbH
+Source: https://github.com/explosion/spaCy, https://github.com/explosion/spacy-models
+
+misaki-rs reads English with spaCy's tokenizer rules and the tagger weights of
+the en_core_web_sm model, both bundled in misaki-rs. The model card lists its
+training sources: OntoNotes 5 (licensed by Explosion), ClearNLP's
+constituent-to-dependency conversion and WordNet 3.0.
+
+------------------------------------------------------------------------------
+
+The MIT License (MIT)
+
+Copyright (C) 2016-2024 ExplosionAI GmbH, 2016 spaCy GmbH, 2015 Matthew Honnibal
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in
+all copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
+THE SOFTWARE.
+
+------------------------------------------------------------------------------
+
+Copyright 2021 ExplosionAI GmbH
+
+Permission is hereby granted, free of charge, to any person obtaining a copy of
+this software and associated documentation files (the "Software"), to deal in
+the Software without restriction, including without limitation the rights to
+use, copy, modify, merge, publish, distribute, sublicense, and/or sell copies
+of the Software, and to permit persons to whom the Software is furnished to do
+so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+
+==============================================================================
 cutlet
 ==============================================================================
 
@@ -419,73 +484,6 @@ AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
 LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
 THE SOFTWARE.
-
-==============================================================================
-language-tokenizer
-==============================================================================
-
-Version: 0.1.0
-Licence: WTFPL
-Copyright: (C) 2026 Pavlov Danil <savannstm@gmail.com>
-Source: https://github.com/savannstm/language-tokenizer
-
-------------------------------------------------------------------------------
-
-        DO WHAT THE FUCK YOU WANT TO PUBLIC LICENSE
-                    Version 2, December 2004
-
-Copyright (C) 2026 Pavlov Danil <savannstm@gmail.com>
-
-Everyone is permitted to copy and distribute verbatim or modified
-copies of this license document, and changing it is allowed as long
-as the name is changed.
-
-            DO WHAT THE FUCK YOU WANT TO PUBLIC LICENSE
-
-TERMS AND CONDITIONS FOR COPYING, DISTRIBUTION AND MODIFICATION
-
-0. You just DO WHAT THE FUCK YOU WANT TO.
-
-==============================================================================
-waken_snowball
-==============================================================================
-
-Version: 0.1.0
-Licence: BSD-3-Clause
-Copyright: (c) 2001-2024, Dr Martin Porter and Richard Boulton
-Source: https://github.com/snowballstem/snowball
-
-------------------------------------------------------------------------------
-
-BSD 3-Clause License
-
-Copyright (c) 2001-2024, Dr Martin Porter and Richard Boulton
-All rights reserved.
-
-Redistribution and use in source and binary forms, with or without
-modification, are permitted provided that the following conditions are met:
-
-1. Redistributions of source code must retain the above copyright notice, this
-   list of conditions and the following disclaimer.
-
-2. Redistributions in binary form must reproduce the above copyright notice,
-   this list of conditions and the following disclaimer in the documentation
-   and/or other materials provided with the distribution.
-
-3. Neither the name of the copyright holder nor the names of its
-   contributors may be used to endorse or promote products derived from
-   this software without specific prior written permission.
-
-THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS "AS IS"
-AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE
-IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE ARE
-DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT HOLDER OR CONTRIBUTORS BE LIABLE
-FOR ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, OR CONSEQUENTIAL
-DAMAGES (INCLUDING, BUT NOT LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR
-SERVICES; LOSS OF USE, DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER
-CAUSED AND ON ANY THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY,
-OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
-OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
 ==============================================================================
 jpreprocess
