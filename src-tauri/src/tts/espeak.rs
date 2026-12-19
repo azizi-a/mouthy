@@ -179,10 +179,13 @@ struct Espeak {
 }
 
 impl Fallback for Espeak {
-    /// Never an error: misaki-rs drops the whole sentence on one.
+    /// Never an error but `NoPhonemes`: misaki-rs drops the whole sentence on
+    /// any other.
     fn phonemize(&self, word: &str) -> Result<String, FallbackError> {
         if !is_plain_word(word) {
-            return Ok(self.spell(word));
+            // A word joined to digits or symbols: misaki-rs keeps the parts it
+            // read, and an answer would replace them all.
+            return Err(FallbackError::NoPhonemes { word: word.into() });
         }
         if let Some(cached) = self.lock_cache().get(word) {
             return Ok(cached.clone());
@@ -229,19 +232,19 @@ impl Espeak {
 
 /// ASCII letters and apostrophes only: espeak-ng's English voices read other
 /// scripts as the names of their letters.
-fn is_plain_word(word: &str) -> bool {
+pub(super) fn is_plain_word(word: &str) -> bool {
     word.len() <= LONGEST_WORD && word.chars().all(|c| c.is_ascii_alphabetic() || c == '\'')
 }
 
 /// What misaki-rs says without a fallback: each character read alone, joined
 /// by spaces. Letters are looked up once, since the fallback cannot call G2P.
-struct Spellings {
+pub(super) struct Spellings {
     letters: HashMap<char, String>,
     unknown: String,
 }
 
 impl Spellings {
-    fn of(g2p: &G2P) -> Self {
+    pub(super) fn of(g2p: &G2P) -> Self {
         let read = |c: char| {
             g2p.g2p(&c.to_string())
                 .map(|(phonemes, _)| phonemes)
@@ -258,8 +261,10 @@ impl Spellings {
         }
     }
 
-    fn spell(&self, word: &str) -> String {
+    pub(super) fn spell(&self, word: &str) -> String {
+        // misaki-rs reads a lone apostrophe as a closing quote.
         word.chars()
+            .filter(|&c| c != '\'')
             .map(|c| self.letters.get(&c).unwrap_or(&self.unknown).as_str())
             .collect::<Vec<_>>()
             .join(" ")
@@ -568,6 +573,7 @@ fn to_kokoro(ipa: &str, dialect: Dialect) -> (String, usize) {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::tts::local::spelling_g2p;
 
     #[test]
     fn british_espeak_output_maps_to_kokoro_symbols() {
@@ -1039,10 +1045,9 @@ mod tests {
 
     #[cfg(unix)]
     #[test]
-    fn a_failed_or_slow_call_spells_the_word_as_misaki_does() {
+    fn a_failed_or_slow_call_spells_the_word_as_without_espeak_ng() {
         let text = "Siobhan ran npm on Zxq'vb in 日本.";
-        let plain = G2P::new(Dialect::British.language());
-        let (expected, _) = plain.g2p(text).unwrap();
+        let (expected, _) = spelling_g2p(Dialect::British).g2p(text).unwrap();
         for (program, timeout) in [
             ("/nonexistent/espeak-ng", TIMEOUT),
             ("/usr/bin/false", TIMEOUT),

@@ -17,8 +17,9 @@ use super::zh;
 use super::SAMPLE_RATE;
 use crate::settings::ModelVariant;
 use log::{debug, error, info, trace, warn};
+use misaki_rs::fallback::FallbackError;
 use misaki_rs::lexicon::Lexicon;
-use misaki_rs::{Language, G2P};
+use misaki_rs::{Fallback, Language, G2P};
 use ort::environment::Environment;
 use ort::logging::LogLevel;
 use ort::session::builder::AutoDevicePolicy;
@@ -777,7 +778,7 @@ fn build_g2p(reading: &Reading) -> G2P {
     let dialect = Dialect::of(reading.language);
     let (mut g2p, unknown_words) = match reading.english_espeak() {
         Some(program) => (espeak::g2p(dialect, program.clone()), "espeak-ng"),
-        None => (G2P::new(dialect.language()), "spelling"),
+        None => (spelling_g2p(dialect), "spelling"),
     };
     supplement::add(&mut g2p.lexicon, dialect);
     info!(
@@ -785,6 +786,30 @@ fn build_g2p(reading: &Reading) -> G2P {
         started.elapsed().as_millis()
     );
     g2p
+}
+
+/// A misaki G2P that spells each word it cannot read, as misaki-rs 0.6 did.
+pub(super) fn spelling_g2p(dialect: Dialect) -> G2P {
+    let spellings = Arc::new(OnceLock::new());
+    let fallback = Spell(spellings.clone());
+    let g2p = G2P::with_fallback(dialect.language(), Some(Box::new(fallback)));
+    // Single characters never reach the fallback, so this cannot recurse.
+    let _ = spellings.set(espeak::Spellings::of(&g2p));
+    g2p
+}
+
+/// Spells one plain word letter by letter. misaki-rs also asks about a word
+/// joined to digits or symbols ("sha256", "<link>") and keeps the parts it
+/// read unless the fallback answers, so those are left to it.
+pub(super) struct Spell(pub(super) Arc<OnceLock<espeak::Spellings>>);
+
+impl Fallback for Spell {
+    fn phonemize(&self, word: &str) -> Result<String, FallbackError> {
+        match self.0.get() {
+            Some(spellings) if espeak::is_plain_word(word) => Ok(spellings.spell(word)),
+            _ => Err(FallbackError::NoPhonemes { word: word.into() }),
+        }
+    }
 }
 
 fn run(
