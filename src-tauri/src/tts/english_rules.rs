@@ -1,9 +1,12 @@
 //! English the local voice reads better by rule than by misaki-rs's lexicon:
 //! "read" in the tense its neighbours show, since the lexicon reads a present
-//! "read" after a plural as "red" ("voices read each sentence").
+//! "read" after a plural as "red" ("voices read each sentence"); lowercase
+//! "id" as letters; a few words said Mouthy's way; and hyphens that are no
+//! minus sign.
 
 use super::english_words;
 use misaki_rs::lexicon::{Lexicon, PhonemeEntry};
+use misaki_rs::Language;
 
 /// Words between "read" and the verb that decides its tense.
 const SKIPPED: &[&str] = &["not", "already", "also", "still", "just", "never", "only"];
@@ -18,7 +21,42 @@ const PLAIN_FORM: &[&str] = &[
     "must", "to", "let", "lets", "make", "makes", "made", "help", "helps",
 ];
 
-/// `text` with each "read" written as an override in its tense.
+/// Words said Mouthy's way: written form, British, American; an empty
+/// reading leaves that dialect to misaki-rs. A capitalised entry is a name and
+/// matches as written; the others match at the start of a sentence too.
+const SAID: &[(&str, &str, &str)] = &[
+    // misaki-rs has "mouthy" with the "th" of "this".
+    ("Mouthy", "mˈWθi", "mˈWθi"),
+    ("Kokoro", "kəkˈɔːɹQ", "kəkˈɔɹO"),
+    // Bending, far commoner than a bowed string.
+    ("bowed", "bˈWd", "bˈWd"),
+    // misaki-rs's American entry has "hw".
+    ("elsewhere", "", "ˈɛlswˌɛɹ"),
+];
+
+/// `text` with a hyphen between a letter or digit and a digit read as a
+/// space, after `expand_numbers` has read ranges as "to": misaki-rs would say
+/// "minus" in "GPT-4" and "UTF-8", and run "2026-11-17" together.
+pub(super) fn hyphens(text: &str) -> String {
+    let chars: Vec<char> = text.chars().collect();
+    chars
+        .iter()
+        .enumerate()
+        .map(|(i, &c)| {
+            let joins = i > 0
+                && chars[i - 1].is_ascii_alphanumeric()
+                && chars.get(i + 1).is_some_and(char::is_ascii_digit);
+            if c == '-' && joins {
+                ' '
+            } else {
+                c
+            }
+        })
+        .collect()
+}
+
+/// `text` with each "read", lowercase "id" or "ids" and `SAID` word written
+/// as an override.
 pub(super) fn words(text: &str, lexicon: &Lexicon) -> String {
     let spans = word_spans(text);
     let lower: Vec<String> = spans
@@ -45,7 +83,15 @@ pub(super) fn words(text: &str, lexicon: &Lexicon) -> String {
                     past || after_have_or_be(&before) || after_he_she_it(&before),
                 )
             }
-            _ => None,
+            "id" | "ids" if text[start..end].bytes().all(|b| b.is_ascii_lowercase()) => {
+                let id = english_words::initialism("ID", lexicon);
+                if lower[n] == "ids" {
+                    id.map(|id| lexicon.append_s(&id))
+                } else {
+                    id
+                }
+            }
+            _ => said(&text[start..end], lexicon),
         };
         if let Some(phonemes) = said {
             out.push_str(&text[copied..start]);
@@ -55,6 +101,32 @@ pub(super) fn words(text: &str, lexicon: &Lexicon) -> String {
     }
     out.push_str(&text[copied..]);
     out
+}
+
+/// A `SAID` word, or its possessive, in the lexicon's dialect.
+fn said(word: &str, lexicon: &Lexicon) -> Option<String> {
+    let (bare, possessive) = match word.strip_suffix("'s") {
+        Some(bare) => (bare, true),
+        None => (word, false),
+    };
+    let (_, british, american) = SAID.iter().find(|(written, _, _)| {
+        bare == *written
+            || (written.starts_with(|c: char| c.is_ascii_lowercase())
+                && bare.len() == written.len()
+                && bare[1..] == written[1..]
+                && bare[..1].eq_ignore_ascii_case(&written[..1]))
+    })?;
+    let phonemes = match lexicon.lang {
+        Language::EnglishGB => british,
+        _ => american,
+    };
+    if phonemes.is_empty() {
+        None
+    } else if possessive {
+        Some(lexicon.append_s(phonemes))
+    } else {
+        Some(phonemes.to_string())
+    }
 }
 
 /// "read" from the lexicon: its past form or its present one.
@@ -153,5 +225,35 @@ mod tests {
         );
         assert_eq!(said("The read-only file"), "The [read](/ɹˈiːd/)-only file");
         assert_eq!(said("[read](/x/) it"), "[read](/x/) it");
+    }
+
+    #[test]
+    fn hyphens_before_a_number_are_no_minus() {
+        assert_eq!(
+            hyphens("2026-11-17, 020-7946-0958, GPT-4, utf-8, Kokoro-82M"),
+            "2026 11 17, 020 7946 0958, GPT 4, utf 8, Kokoro 82M"
+        );
+        assert_eq!(
+            hyphens("-40, x-ray, 3 - 4, re-run"),
+            "-40, x-ray, 3 - 4, re-run"
+        );
+    }
+
+    #[test]
+    fn id_and_said_words_are_overrides() {
+        assert_eq!(
+            said("Voice ids, one id, an ID"),
+            "Voice [ids](/ˌIdˈiːz/), one [id](/ˌIdˈiː/), an ID"
+        );
+        assert_eq!(
+            said("Mouthy's voice, mouthy kids, Bowed heads"),
+            "[Mouthy's](/mˈWθiz/) voice, mouthy kids, [Bowed](/bˈWd/) heads"
+        );
+        assert_eq!(said("Look elsewhere"), "Look elsewhere");
+        let american = G2P::new(Dialect::American.language());
+        assert_eq!(
+            words("Look elsewhere", &american.lexicon),
+            "Look [elsewhere](/ˈɛlswˌɛɹ/)"
+        );
     }
 }
