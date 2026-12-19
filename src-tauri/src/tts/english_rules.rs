@@ -197,11 +197,10 @@ fn word_spans(text: &str) -> Vec<(usize, usize, usize)> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::tts::local::Dialect;
-    use misaki_rs::G2P;
+    use crate::tts::local::{english_g2p, Dialect};
 
     fn said(text: &str) -> String {
-        words(text, &G2P::new(Dialect::British.language()).lexicon)
+        words(text, &english_g2p(Dialect::British).lexicon)
     }
 
     #[test]
@@ -250,7 +249,7 @@ mod tests {
             "[Mouthy's](/mˈWθiz/) voice, mouthy kids, [Bowed](/bˈWd/) heads"
         );
         assert_eq!(said("Look elsewhere"), "Look elsewhere");
-        let american = G2P::new(Dialect::American.language());
+        let american = english_g2p(Dialect::American);
         assert_eq!(
             words("Look elsewhere", &american.lexicon),
             "Look [elsewhere](/ˈɛlswˌɛɹ/)"

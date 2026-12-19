@@ -2,6 +2,8 @@
 
 pub mod catalog;
 pub mod download;
+#[cfg(test)]
+mod english_checks;
 mod english_rules;
 mod english_words;
 pub mod espeak;

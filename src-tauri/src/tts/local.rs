@@ -1030,6 +1030,30 @@ fn phonemes_with(files: &ModelFiles, texts: &[String], tagger: Option<&Tagger>) 
         .collect()
 }
 
+/// The G2P a session reads `dialect` with when espeak-ng is off.
+#[cfg(test)]
+pub(super) fn english_g2p(dialect: Dialect) -> G2P {
+    build_g2p(&Reading {
+        language: english_of(dialect),
+        english_fallback: false,
+        espeak: None,
+    })
+}
+
+/// `text` as Mouthy hands it to misaki-rs in `dialect`, espeak-ng off.
+#[cfg(test)]
+pub(super) fn prepared_english(g2p: &G2P, dialect: Dialect, text: &str) -> String {
+    reading(g2p, Names::Here, text, english_of(dialect))
+}
+
+#[cfg(test)]
+fn english_of(dialect: Dialect) -> VoiceLanguage {
+    match dialect {
+        Dialect::British => VoiceLanguage::BritishEnglish,
+        Dialect::American => VoiceLanguage::AmericanEnglish,
+    }
+}
+
 /// `text` as misaki-rs should get it: plain characters and, in English,
 /// abbreviations and numbers in words, initialisms spelled, "read" in its
 /// tense, and words its lexicons lack read from the words they are made of.
@@ -1408,7 +1432,7 @@ mod tests {
 
     #[test]
     fn only_english_has_numbers_abbreviations_and_initialisms_rewritten() {
-        let g2p = G2P::new(Language::EnglishUS);
+        let g2p = english_g2p(Dialect::American);
         let text = "Dr. Smith paid $5 for the API.";
         assert_eq!(
             reading(&g2p, Names::Here, text, VoiceLanguage::Spanish),
@@ -1465,17 +1489,17 @@ mod tests {
 
     #[test]
     fn initialisms_read_as_letter_names() {
-        let gb = G2P::new(Language::EnglishGB);
+        let gb = english_g2p(Dialect::British);
         let read_gb = |text| read(&gb, VoiceLanguage::BritishEnglish, text);
         assert_eq!(read_gb("Your ID"), "jˌɔː ˌIdˈiː");
         assert_eq!(read_gb("the API URL"), "ði ˌApˌiːˈI jˌuːˌɑːˈɛl");
         // Spaced letters would get the article's "ɐ" for this "A".
-        assert_eq!(read_gb("I use API keys"), "ˌI jˈuːs ˌApˌiːˈI kˈiːz");
+        assert_eq!(read_gb("I use API keys"), "ˌI jˈuːz ˌApˌiːˈI kˈiːz");
         assert_eq!(read_gb("IDs"), "ˌIdˈiːz");
-        assert_eq!(read_gb("The U.S.'s debt"), "ði jˌuːˈɛsɪz dˈɛt");
-        assert_eq!(read_gb("the US government"), "ði jˌuːˈɛs ɡˈʌvənmənt");
-        assert_eq!(read_gb("at 7 a.m."), "at sˈɛvən ˌAˈɛm.");
-        let us = G2P::new(Language::EnglishUS);
+        assert_eq!(read_gb("The U.S.'s debt"), "ðə jˌuːˈɛsɪz dˈɛt");
+        assert_eq!(read_gb("the US government"), "ðə jˌuːˈɛs ɡˈʌvnmᵊnt");
+        assert_eq!(read_gb("at 7 a.m."), "at sˈɛvᵊn ˌAˈɛm.");
+        let us = english_g2p(Dialect::American);
         let read_us = |text| read(&us, VoiceLanguage::AmericanEnglish, text);
         assert_eq!(read_us("Your ID"), "jˌʊɹ ˌIdˈi");
         assert_eq!(read_us("macOS"), "mˈæk ˌOˈɛs");
@@ -1483,7 +1507,7 @@ mod tests {
 
     #[test]
     fn words_in_capitals_and_known_names_read_as_before() {
-        let g2p = G2P::new(Language::EnglishGB);
+        let g2p = english_g2p(Dialect::British);
         for text in [
             "NASA",
             "RAM",
@@ -1504,10 +1528,10 @@ mod tests {
 
     #[test]
     fn camel_case_reads_as_its_words() {
-        let g2p = G2P::new(Language::EnglishGB);
+        let g2p = english_g2p(Dialect::British);
         let read_gb = |text| read(&g2p, VoiceLanguage::BritishEnglish, text);
         assert_eq!(read_gb("GitHub"), read_gb("Git Hub"));
-        assert_eq!(read_gb("HTMLParser"), "ˌAʧtˌiːˌɛmˈɛl pˈɑːsə");
+        assert_eq!(read_gb("HTMLParser"), "ˌAʧtˌiːˌɛmˈɛl pˈɑːzə");
         assert_eq!(read_gb("iPhone"), "ˈI fˈQn");
         assert_eq!(read_gb("JSON"), "ʤˈAsᵊn");
         assert_eq!(read_gb("YAML"), "jˈam ˌɛl");
@@ -1515,15 +1539,15 @@ mod tests {
 
     #[test]
     fn a_stop_inside_a_name_is_no_sentence_end() {
-        let g2p = G2P::new(Language::EnglishGB);
+        let g2p = english_g2p(Dialect::British);
         let read_gb = |text| read(&g2p, VoiceLanguage::BritishEnglish, text);
         assert_eq!(
             read_gb("Use Node.js today."),
-            "jˈuːs nˈQd dˈɒt ʤˌAˈɛs tədˈA."
+            "jˈuːz nˈQd dˈɒt ʤˌAˈɛs tədˈA."
         );
         assert_eq!(read_gb("Tools, e.g. hammers."), "tˈuːlz, ˌiːʤˈiː hˈaməz.");
-        assert_eq!(read_gb("the U.S. team"), "ði jˌuːˈɛs tˈiːm");
-        assert_eq!(read_gb("Live in the U.S."), "lˈɪv ɪn ði jˌuːˈɛs.");
+        assert_eq!(read_gb("the U.S. team"), "ðə jˌuːˈɛs tˈiːm");
+        assert_eq!(read_gb("Live in the U.S."), "lˈɪv ɪn ðə jˌuːˈɛs.");
         assert!(read_gb("in the U.S. Analysts expect").contains("jˌuːˈɛs. "));
         assert_eq!(
             read_gb("README.md and ort.pyke.io"),
@@ -1538,7 +1562,7 @@ mod tests {
 
     #[test]
     fn titles_and_abbreviations_lose_their_stop() {
-        let g2p = G2P::new(Language::EnglishGB);
+        let g2p = english_g2p(Dialect::British);
         let sentence = "Dr. Smith met Mr. Jones at 7.30pm.";
         assert_eq!(
             reading(&g2p, Names::Here, sentence, VoiceLanguage::BritishEnglish),
@@ -1553,7 +1577,7 @@ mod tests {
 
     #[test]
     fn brackets_in_the_text_keep_their_words() {
-        let g2p = G2P::new(Language::EnglishGB);
+        let g2p = english_g2p(Dialect::British);
         let read_gb = |text| read(&g2p, VoiceLanguage::BritishEnglish, text);
         for (text, parenthesised) in [
             (
@@ -1577,11 +1601,11 @@ mod tests {
         }
         assert_eq!(
             read_gb("He said [the CEO] would resign."),
-            "hˌiː sˈɛd ðə sˌiːˌiːˈQ wʊd ɹɪzˈIn."
+            "hˌiː sˈɛd (ðə sˌiːˌiːˈQ) wʊd ɹɪzˈIn."
         );
         assert_eq!(
             read_gb("[TODO: fix the API before release]"),
-            "tə dˈuː: fˈɪks ði ˌApˌiːˈI bɪfˌɔː ɹɪlˈiːs"
+            "(tə dˈuː: fˈɪks ði ˌApˌiːˈI bɪfˈɔː ɹɪlˈiːs)"
         );
     }
 
@@ -1856,7 +1880,7 @@ mod tests {
         assert_eq!(japanese("きょうはOKです。"), "kʲoɯha ˌOkˈA desɨ.");
         assert_eq!(
             japanese("これはiPhone 15です。"),
-            "koɾeha ˈI fˈOn fˈɪftin desɨ."
+            "koɾeha ˈI fˈOn fˌɪftˈin desɨ."
         );
         assert_eq!(japanese("「API」をつかう。"), "“ˌApˌiˈI” oʦɨkaɯ.");
         // With the dictionary: word spaces, は as "wa" and long vowels.
@@ -2006,7 +2030,7 @@ mod tests {
 
     #[test]
     fn english_inside_mandarin_reads_as_an_american_voice_reads_it() {
-        let g2p = G2P::new(Language::EnglishUS);
+        let g2p = english_g2p(Dialect::American);
         let american = |text: &str| {
             text_to_phonemes(
                 &g2p,
@@ -2060,7 +2084,7 @@ mod tests {
 
     #[test]
     fn english_inside_japanese_reads_as_an_american_voice_reads_it() {
-        let g2p = G2P::new(Language::EnglishUS);
+        let g2p = english_g2p(Dialect::American);
         let american = |text: &str| {
             text_to_phonemes(
                 &g2p,
@@ -2382,7 +2406,7 @@ mod tests {
 
     #[test]
     fn a_long_sentence_is_read_in_one_inference() {
-        let g2p = G2P::new(Language::EnglishGB);
+        let g2p = english_g2p(Dialect::British);
         let ids = |text: &str| {
             text_to_ids(&g2p, Names::Here, None, VoiceLanguage::BritishEnglish, text)
                 .unwrap()
@@ -2708,7 +2732,7 @@ mod tests {
         for voice in ["bm_lewis", "af_alloy"] {
             let files = ModelFiles::new(&models, ModelVariant::Int8, voice);
             let language = files.language;
-            let g2p = G2P::new(Dialect::of(language).language());
+            let g2p = english_g2p(Dialect::of(language));
             let mut loaded = open(&files, &stop).unwrap();
             let mut seconds = |text: &str| {
                 let samples = loaded.synthesize(text, 1.0, true).unwrap();

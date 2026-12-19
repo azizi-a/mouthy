@@ -741,9 +741,9 @@ mod tests {
         // Text, then `bm_lewis` and `af_alloy`.
         let cases = [
             ("changelog", "ʧˈAnʤlˌɒɡ", "ʧˈAnʤlˌɔɡ"),
-            ("filesystem", "fˈIlsˌɪstəm", "fˈIlsˌɪstəm"),
+            ("filesystem", "fˈIlsˌɪstɪm", "fˈIlsˌɪstəm"),
             ("frontend", "fɹˈʌntˌɛnd", "fɹˈʌntˌɛnd"),
-            ("dropdown", "dɹˈɒpdˌWn", "dɹˈɑpdˌWn"),
+            ("dropdown", "dɹˈɒpdWn", "dɹˈɑpdWn"),
             ("toolchain", "tˈuːlʧˌAn", "tˈulʧˌAn"),
             ("webview", "wˈɛbvjˌuː", "wˈɛbvjˌu"),
             ("changelogs", "ʧˈAnʤlˌɒɡz", "ʧˈAnʤlˌɔɡz"),
@@ -754,7 +754,7 @@ mod tests {
                 "ðə ʧˈAnʤlˌɔɡz dˈAt",
             ),
             ("plugin", "plˈʌɡˌɪn", "plˈʌɡˌɪn"),
-            ("plugins", "plˈʌɡˌɪnz", "plˈʌɡˌɪnz"),
+            ("plugins", "plˈʌɡɪnz", "plˈʌɡɪnz"),
             ("popup", "pˈɒpʌp", "pˈɑpʌp"),
             (
                 "CHANGELOG.md",
@@ -762,7 +762,7 @@ mod tests {
                 "ʧˈAnʤlˌɔɡ dˈɑt ˌɛmdˈi",
             ),
             // The first part stressed though its entry has no mark.
-            ("Hathaway", "hˈaθɐwˌA", "hˈæθɐwˌA"),
+            ("Hathaway", "hˈaθəwˌA", "hˈæθəwˌA"),
             ("forloop", "fˈɔːlˌuːp", "fˈɔɹlˌup"),
             ("fromstring", "fɹˈɒmstɹˌɪŋ", "fɹˈʌmstɹˌɪŋ"),
             // A letter doubled across the join is one sound; "date|time" is two.
@@ -771,39 +771,43 @@ mod tests {
             ("malloc", "mˈalˌɒk", "mˈælˌɑk"),
             ("datetime", "dˈAttˌIm", "dˈAttˌIm"),
             // Names whose parts read them.
-            ("Peterson", "pˈiːtəsˌʌn", "pˈiɾɚsˌʌn"),
+            ("Peterson", "pˈiːtəsˌʌn", "pˈiTəɹsˌʌn"),
             ("Cloudflare", "klˈWdflˌɛː", "klˈWdflˌɛɹ"),
-            ("Supabase", "sˈʌpɐbˌAs", "sˈʌpɐbˌAs"),
+            ("Supabase", "sˈʌpəbˌAs", "sˈʌpəbˌAs"),
             ("Kingsley", "kˈɪŋzli", "kˈɪŋzli"),
             ("Ashley", "ˈaʃli", "ˈæʃli"),
             ("Hadley", "hˈadli", "hˈædli"),
             // Prefixes and suffixes, one nested.
             ("debounce", "dˌiːbˈWns", "dˌibˈWns"),
-            ("unregister", "ˌʌnɹˈɛʤɪstə", "ˌʌnɹˈɛʤɪstɚ"),
-            ("tokenizer", "tˈQkənˌIzə", "tˈOkənˌIzɚ"),
+            ("unregister", "ˌʌnɹˈɛʤɪstə", "ˌʌnɹˈɛʤəstəɹ"),
+            ("tokenizer", "tˈQkənIzə", "tˈOkənˌIzəɹ"),
             ("hashable", "hˈaʃəbᵊl", "hˈæʃəbᵊl"),
-            ("deserializer", "dˌiːsˈɪəɹiᵊlˌIzə", "dˌisˈɪɹiᵊlˌIzɚ"),
+            ("deserializer", "dˌiːsˈɪəɹɪəlIzə", "dˌisˈɪɹiəlˌIzəɹ"),
             // Letters said by name, in lower case only.
             ("tsconfig", "tˌiːˌɛskˈɒnfˌɪɡ", "tˌiˌɛskˈɑnfˌɪɡ"),
             ("ebook", "ˌiːbˈʊk", "ˌibˈʊk"),
             // Respelled.
             ("sudo", "sˈuːdˌQ", "sˈudˌO"),
             ("kubectl", "kjˌuːbkəntɹˈQl", "kjˌubkəntɹˈOl"),
-            ("kubernetes", "kˌuːbˌɜːnˈɛtˌiːz", "kˌubˌɜnˈɛtˌiz"),
+            ("kubernetes", "kˌuːbˌɜːnˈɛtˌiːz", "kˌubˌɜɹnˈɛtˌiz"),
             ("hashtable", "hˈaʃtˌAbᵊl", "hˈæʃtˌAbᵊl"),
-            ("userid", "jˈuːzəˌIdˌiː", "jˈuzɚˌIdˌi"),
+            ("userid", "jˈuːzəˌIdˌiː", "jˈuzəɹˌIdˌi"),
             ("foreach", "fˈɔːˌiːʧ", "fˈɔɹˌiʧ"),
             ("Xcode", "ˈɛkskˌQd", "ˈɛkskˌOd"),
             // Identifiers: each part read, an initialism as one.
             ("getChangelog", "ɡɛt ʧˈAnʤlˌɒɡ", "ɡɛt ʧˈAnʤlˌɔɡ"),
             ("getUrl", "ɡɛt jˌuːˌɑːˈɛl", "ɡɛt jˌuˌɑɹˈɛl"),
             ("ApiClient", "ˌApˌiːˈI klˈIənt", "ˌApˌiˈI klˈIənt"),
-            ("parseJson", "pˈɑːs ʤˈAsᵊn", "pˈɑɹs ʤˈAsᵊn"),
-            ("HttpServer", "ˌAʧtˌiːtˌiːpˈiː sˈɜːvə", "ˌAʧtˌitˌipˈi sˈɜvɚ"),
+            ("parseJson", "pˈɑːz ʤˈAsᵊn", "pˈɑɹs ʤˈAsᵊn"),
+            (
+                "HttpServer",
+                "ˌAʧtˌiːtˌiːpˈiː sˈɜːvə",
+                "ˌAʧtˌitˌipˈi sˈɜɹvəɹ",
+            ),
             (
                 "UrlSearchParams",
                 "jˌuːˌɑːˈɛl sˈɜːʧ pˈaɹəmz",
-                "jˌuˌɑɹˈɛl sˈɜʧ pˈæɹəmz",
+                "jˌuˌɑɹˈɛl sˈɜɹʧ pˈæɹəmz",
             ),
             // As before.
             (
@@ -812,9 +816,9 @@ mod tests {
                 "ði ˌApˌiˈI jˌuˌɑɹˈɛl",
             ),
             ("npm", "ˈɛn pˈiː ˈɛm", "ˈɛn pˈi ˈɛm"),
-            ("user_name", "jˈuːzə nˈAm", "jˈuzɚ nˈAm"),
+            ("user_name", "jˈuːzənˌAm", "jˈuzəɹnˌAm"),
             ("codebase", "kˈQdbAs", "kˈOdbˌAs"),
-            ("timestamp", "tˈImstamp", "tˈImstæmp"),
+            ("timestamp", "tˈImstamp", "tˈImstˌæmp"),
             ("readme", "ɹˈiːd mˌiː", "ɹˈid mˌi"),
         ];
         let texts: Vec<&str> = cases.iter().map(|&(text, _, _)| text).collect();
@@ -845,11 +849,11 @@ mod tests {
     fn a_word_broken_at_a_hyphen_reads_whole() {
         // Text, then `bm_lewis` and `af_alloy`.
         let cases = [
-            ("imple-mentation", "ˌɪmplɪməntˈAʃən", "ˌɪmplɪməntˈAʃən"),
+            ("imple-mentation", "ˌɪmplɪmɛntˈAʃᵊn", "ˌɪmpləməntˈAʃən"),
             (
                 "imple\u{2010}mentation",
-                "ˌɪmplɪməntˈAʃən",
-                "ˌɪmplɪməntˈAʃən",
+                "ˌɪmplɪmɛntˈAʃᵊn",
+                "ˌɪmpləməntˈAʃən",
             ),
             ("chan-gelog", "ʧˈAnʤlˌɒɡ", "ʧˈAnʤlˌɔɡ"),
         ];
@@ -972,7 +976,7 @@ mod tests {
         let text = "[IDs](/ˌIdˈiːz/) and [changelog](/x/) in the changelog";
         assert_eq!(
             read_unknown_words(text, british, Names::Here),
-            "[IDs](/ˌIdˈiːz/) and [changelog](/x/) in the [changelog](/t\u{200d}ʃˈe\u{200d}ɪnd\u{200d}ʒlˌɒɡ/)"
+            "[IDs](/ˌIdˈiːz/) and [changelog](/x/) in the [changelog](/ʧˈAnʤlˌɒɡ/)"
         );
     }
 
