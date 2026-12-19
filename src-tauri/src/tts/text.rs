@@ -1732,7 +1732,7 @@ const SAID_AS_WORDS: &[(&str, &str)] = &[
     ("CUDA", "cuda"),
     ("FIXME", "fix me"),
     ("JSON", "jason"),
-    ("README", "read me"),
+    ("README", "reed me"),
     ("TODO", "to do"),
     ("TOML", "tom el"),
     ("UNIX", "unix"),
@@ -4033,7 +4033,7 @@ mod tests {
             spelled("ort.pyke.io, file2.txt and settings.rs"),
             "ort dot pyke dot io, file2 dot txt and settings dot rs"
         );
-        assert_eq!(spelled("README.md"), "read me dot md");
+        assert_eq!(spelled("README.md"), "reed me dot md");
         assert_eq!(spelled("3.x or example.com"), "3 dot x or example dot com");
         assert_eq!(
             spelled("a .env file, .NET and (.gitignore)"),

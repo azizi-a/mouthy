@@ -6,6 +6,7 @@
 //! sessions; one session at a time holds it.
 
 use super::catalog::VoiceLanguage;
+use super::english_rules;
 use super::english_words::{self, Names};
 use super::espeak;
 use super::ja;
@@ -1030,15 +1031,16 @@ fn phonemes_with(files: &ModelFiles, texts: &[String], tagger: Option<&Tagger>) 
 }
 
 /// `text` as misaki-rs should get it: plain characters and, in English,
-/// abbreviations and numbers in words, initialisms spelled, and words its
-/// lexicons lack read from the words they are made of.
+/// abbreviations and numbers in words, initialisms spelled, "read" in its
+/// tense, and words its lexicons lack read from the words they are made of.
 fn reading(g2p: &G2P, names: Names, text: &str, language: VoiceLanguage) -> String {
     let plain = plain_text(text, language);
     if !is_english(language) {
         return plain;
     }
     let words = expand_numbers(&expand_abbreviations(&plain));
-    english_words::read_unknown_words(&spell_out(&words, &g2p.lexicon), &g2p.lexicon, names)
+    let words = english_rules::words(&spell_out(&words, &g2p.lexicon), &g2p.lexicon);
+    english_words::read_unknown_words(&words, &g2p.lexicon, names)
 }
 
 fn is_english(language: VoiceLanguage) -> bool {
