@@ -113,7 +113,7 @@ fn heteronyms_read_by_their_sense() {
 }
 
 /// Each corpus sentence, as `normalize` leaves it.
-fn corpora() -> (PathBuf, Vec<(String, String)>) {
+pub(super) fn corpora() -> (PathBuf, Vec<(String, String)>) {
     let dir = PathBuf::from(std::env::var("MOUTHY_ENGLISH_CORPORA").unwrap());
     let mut sentences = Vec::new();
     for entry in std::fs::read_dir(&dir).unwrap() {

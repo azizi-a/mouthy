@@ -1,10 +1,12 @@
 //! English the local voice reads better by rule than by misaki-rs's lexicon:
 //! "read" in the tense its neighbours show, since the lexicon reads a present
 //! "read" after a plural as "red" ("voices read each sentence"); lowercase
-//! "id" as letters; a few words said Mouthy's way; and hyphens that are no
-//! minus sign.
+//! "id" as letters; a few words said Mouthy's way, and those the supplement
+//! reads only whole; and hyphens that are no minus sign.
 
 use super::english_words;
+use super::local::Dialect;
+use super::supplement;
 use misaki_rs::lexicon::{Lexicon, PhonemeEntry};
 use misaki_rs::Language;
 
@@ -103,22 +105,25 @@ pub(super) fn words(text: &str, lexicon: &Lexicon) -> String {
     out
 }
 
-/// A `SAID` word, or its possessive, in the lexicon's dialect.
+/// A `SAID` word or one the supplement reads only whole, or its possessive,
+/// in the lexicon's dialect.
 fn said(word: &str, lexicon: &Lexicon) -> Option<String> {
     let (bare, possessive) = match word.strip_suffix("'s") {
         Some(bare) => (bare, true),
         None => (word, false),
     };
-    let (_, british, american) = SAID.iter().find(|(written, _, _)| {
-        bare == *written
-            || (written.starts_with(|c: char| c.is_ascii_lowercase())
-                && bare.len() == written.len()
-                && bare[1..] == written[1..]
-                && bare[..1].eq_ignore_ascii_case(&written[..1]))
-    })?;
-    let phonemes = match lexicon.lang {
-        Language::EnglishGB => british,
-        _ => american,
+    let dialect = match lexicon.lang {
+        Language::EnglishGB => Dialect::British,
+        _ => Dialect::American,
+    };
+    let phonemes = match SAID.iter().find(|(written, _, _)| matches(bare, written)) {
+        Some((_, british, _)) if dialect == Dialect::British => british,
+        Some((_, _, american)) => american,
+        None => supplement::whole_word(bare, dialect).or_else(|| {
+            let first = bare.chars().next().filter(char::is_ascii_uppercase)?;
+            let lowered = format!("{}{}", first.to_ascii_lowercase(), &bare[1..]);
+            supplement::whole_word(&lowered, dialect)
+        })?,
     };
     if phonemes.is_empty() {
         None
@@ -127,6 +132,15 @@ fn said(word: &str, lexicon: &Lexicon) -> Option<String> {
     } else {
         Some(phonemes.to_string())
     }
+}
+
+/// `word` is `written`, or `written` is lowercase and `word` starts with a capital.
+fn matches(word: &str, written: &str) -> bool {
+    word == written
+        || (written.starts_with(|c: char| c.is_ascii_lowercase())
+            && word.len() == written.len()
+            && word[1..] == written[1..]
+            && word[..1].eq_ignore_ascii_case(&written[..1]))
 }
 
 /// "read" from the lexicon: its past form or its present one.
@@ -249,6 +263,12 @@ mod tests {
             "[Mouthy's](/mˈWθiz/) voice, mouthy kids, [Bowed](/bˈWd/) heads"
         );
         assert_eq!(said("Look elsewhere"), "Look elsewhere");
+        assert_eq!(
+            said("Marie, marie and Marie's book"),
+            "[Marie](/məɹˈiː/), [marie](/məɹˈiː/) and [Marie's](/məɹˈiːz/) book"
+        );
+        // Never a stem or capitals: misaki-rs reads these as without the supplement.
+        assert_eq!(said("Maries, MARIE, passed"), "Maries, MARIE, passed");
         let american = english_g2p(Dialect::American);
         assert_eq!(
             words("Look elsewhere", &american.lexicon),
