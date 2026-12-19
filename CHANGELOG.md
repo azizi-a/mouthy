@@ -9,6 +9,7 @@ Linux on Wayland, and voices that read their own language: Spanish, French, Ital
 ### Linux
 
 - Linux builds: a deb, an rpm and an AppImage for x86_64, built by GitHub Actions and attached to each release. They need glibc 2.39 or newer (Ubuntu 24.04, Fedora 40, Debian 13).
+- The deb and rpm ask for OpenSSL 3, so they start on Ubuntu 26.10 and Fedora 45, which ship OpenSSL 4.
 - espeak-ng is found where Linuxbrew and the system package manager put it, and the AppImage starts it with the system's own libraries; Settings says how to install it on Linux.
 - On Wayland, bind `mouthy --speak-selection`, `--speak-clipboard` and `--stop` to keys in the desktop's settings; Settings → General lists them with the right path. The highlighted text and the clipboard are read as plain text with wl-clipboard's `wl-paste`, and Settings says whether it is installed. A held shortcut cannot stop what its first press started, and presses less than 0.7 s apart count as one.
 - On Linux a copied password is refused only when it carries KDE's password hint. Most password managers add none there, so Speak Clipboard may read a copied password aloud.
