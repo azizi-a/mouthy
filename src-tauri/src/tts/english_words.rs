@@ -408,8 +408,13 @@ fn misaki_reads(word: &str, lexicon: &Lexicon) -> bool {
     {
         return true;
     }
-    if all_capitals(word.strip_suffix("'s").unwrap_or(word)) {
-        return lexicon.get_word(word, "NN", None, None).is_some();
+    let bare = word.strip_suffix("'s").unwrap_or(word);
+    if all_capitals(bare) {
+        // misaki-rs finds capitals under their capitalised entry ("Mackay");
+        // any others it spells as a proper noun's letters.
+        let mut capitalised = bare.to_ascii_lowercase();
+        capitalised[..1].make_ascii_uppercase();
+        return in_table(&capitalised);
     }
     lexicon.is_known(word, "NN")
         || lexicon.is_known(&lower, "NN")
