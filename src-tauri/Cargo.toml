@@ -11,6 +11,11 @@ default-run = "mouthy"
 [profile.dev]
 incremental = true # Compile your binary in smaller steps.
 
+# Its tagger is a small neural network that runs ~10x slower unoptimised,
+# which slows every test that reads English.
+[profile.dev.package.misaki-rs]
+opt-level = 3
+
 # See more keys and their definitions at https://doc.rust-lang.org/cargo/reference/manifest.html
 
 [lib]
@@ -57,8 +62,9 @@ ort = { version = "=2.0.0-rc.14", default-features = false, features = [
   "tls-native",
   "api-31",
 ] }
-# English G2P with embedded lexicons; no espeak-ng, which is GPL.
-misaki-rs = { version = "0.6", default-features = false }
+# English G2P with embedded lexicons and spaCy's tagger; no espeak-ng, which is GPL.
+# Exact: its lexicons and tagger decide the readings the English fixture pins.
+misaki-rs = { version = "=0.12.0", default-features = false, features = ["silver", "gb"] }
 # Japanese words and their readings, from a dictionary downloaded at run time.
 # Exact: the dictionary archive is built for this version's reader.
 jpreprocess = "=0.15.0"
