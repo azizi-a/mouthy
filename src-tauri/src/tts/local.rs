@@ -10,6 +10,7 @@ use super::english_words::{self, Names};
 use super::espeak;
 use super::ja;
 use super::ja_dictionary::{self, Tagger};
+use super::supplement;
 use super::text::{self, expand_abbreviations, expand_numbers, joins_numbers, spell_out, Marks};
 use super::voice::{is_voice_name, VoiceSpec};
 use super::zh;
@@ -774,10 +775,11 @@ fn build_session(environment: &Environment, path: &Path) -> ort::Result<Session>
 fn build_g2p(reading: &Reading) -> G2P {
     let started = Instant::now();
     let dialect = Dialect::of(reading.language);
-    let (g2p, unknown_words) = match reading.english_espeak() {
+    let (mut g2p, unknown_words) = match reading.english_espeak() {
         Some(program) => (espeak::g2p(dialect, program.clone()), "espeak-ng"),
         None => (G2P::new(dialect.language()), "spelling"),
     };
+    supplement::add(&mut g2p.lexicon, dialect);
     info!(
         "Loaded the {dialect:?} English lexicon ({unknown_words} for unknown words) in {} ms",
         started.elapsed().as_millis()

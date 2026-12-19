@@ -10,6 +10,7 @@ mod hyphen_line_end_tests;
 mod ja;
 pub mod ja_dictionary;
 pub mod local;
+mod supplement;
 pub mod text;
 #[cfg(test)]
 mod text_fuzz_tests;
