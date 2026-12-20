@@ -1,9 +1,10 @@
 //! Word forms misaki-rs 0.6 read from its lexicons and 0.12's lack (names
 //! such as Paul and Kevin, "copied", "struct"): 0.6's readings, rewritten in
 //! 0.12's symbols, join the silver lexicon, so misaki's own stress, plural and
-//! possessive rules apply to them. No entry changes how 0.12 reads a word it
-//! can read: misaki tries a word's shortest stem first, so "passe" would read
-//! "passed" as pˈast. Such words are read only whole, by Mouthy, before misaki.
+//! possessive rules apply to them. No entry changes how 0.12 reads any word in
+//! the probe set `write_the_supplements` checks: misaki tries a word's shortest
+//! stem first, so "passe" would read "passed" as pˈast. Such words are read only
+//! whole, by Mouthy, before misaki.
 //! `write_the_supplements` rebuilds the data files from misaki-rs 0.6.0.
 
 use super::local::Dialect;
