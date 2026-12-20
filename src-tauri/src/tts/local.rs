@@ -1517,6 +1517,11 @@ mod tests {
             );
         }
         assert_eq!(spell.phonemize("zxq").unwrap(), "zˈiː ˈɛks kjˈuː");
+        // Each letter by name: misaki-rs reads a lone "a" as the article.
+        assert_eq!(
+            spell.phonemize("strasse").unwrap(),
+            "ˈɛs tˈiː ˈɑː ˈA ˈɛs ˈɛs ˈiː"
+        );
         let long = "zxq".repeat(20);
         assert!(spell.phonemize(&long).is_ok());
         let g2p = english_g2p(Dialect::British);

@@ -10,6 +10,7 @@ use super::text::CLOSERS;
 use crate::program;
 use log::{debug, info, warn};
 use misaki_rs::fallback::FallbackError;
+use misaki_rs::lexicon::PhonemeEntry;
 use misaki_rs::{Fallback, G2P};
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
@@ -239,8 +240,9 @@ pub(super) fn is_plain_word(word: &str) -> bool {
     word.chars().all(|c| c.is_ascii_alphabetic() || c == '\'')
 }
 
-/// What misaki-rs says without a fallback: each character read alone, joined
-/// by spaces. Letters are looked up once, since the fallback cannot call G2P.
+/// A word spelled letter by letter, each by its name in the gold lexicon
+/// (misaki-rs reads a lone "a" as the article), joined by spaces. Letters are
+/// looked up once, since the fallback cannot call G2P.
 pub(super) struct Spellings {
     letters: HashMap<char, String>,
     unknown: String,
@@ -253,12 +255,12 @@ impl Spellings {
                 .map(|(phonemes, _)| phonemes)
                 .unwrap_or_else(|_| g2p.unk.clone())
         };
+        let name = |c: char| match g2p.lexicon.golds.get(&c.to_ascii_uppercase().to_string()) {
+            Some(PhonemeEntry::Simple(name)) => name.clone(),
+            _ => read(c),
+        };
         Self {
-            letters: ('a'..='z')
-                .chain('A'..='Z')
-                .chain(['\''])
-                .map(|c| (c, read(c)))
-                .collect(),
+            letters: ('a'..='z').chain('A'..='Z').map(|c| (c, name(c))).collect(),
             // Any character misaki-rs cannot read, as it reads one.
             unknown: read('\u{fffd}'),
         }

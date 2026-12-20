@@ -59,8 +59,8 @@ bm_lewis	true	ðə ɹˈuːtə ɪz at wˈʌn hˈʌndɹəd and nˈIntitˌuː pˈYn
 bm_lewis	true	ˌɪt wɒz pˈɒpjʊlə ɪn ðə nˌIntˈiːn nˈIntiz.
 bm_lewis	true	jˌuː ʃˌʊd hˈɪə: “ɪɡzˈɑːmpᵊl dˈɒt kˈɒm” and “sˈɛtɪŋz dˈɒt ˈɑː ˈɛs”; “vˈɜːʃᵊn tˈuː pˈYnt zˈɪəɹQ”; ði ədɹˈɛs az “wˈʌn hˈʌndɹəd and nˈIntitˌuː pˈYnt wˈʌn hˈʌndɹəd and sˈɪkstiˌAt pˈYnt zˈɪəɹQ pˈYnt wˈʌn”; “θɹˈiː pˈYnt fˈIv ʤˈiː bˈiː”; “fˈɔː pˈWndz and nˌIntɪnˈIn pˈɛns”; “ðə nˌIntˈiːn nˈIntiz”.
 bm_lewis	true	ðə nIˈiːv kˈafA sˈɜːvd kɹˈiːm bɹˈuːliː and ɐ hˌɑːləpˈAnQ.
-bm_lewis	true	ˈQ ˈiː jˈuː vˈiː ˈɑː ˈiː, ˈɛs tˈiː ˈɑː ɐ ˈɛs ˈɛs ˈiː, iːsθˈɛtɪks and ðə fˈInᵊl flˈɔː plˈan.
-bm_lewis	true	sˈɛnə ˈɛm jˈuː ˈɛn ˈQ zˈiː flˈuː fɹɒm zjˈʊəɹɪk tə kɹˈakW and sˈW pˈiː ɐ jˈuː ˈɛl ˈQ.
+bm_lewis	true	ˈQ ˈiː jˈuː vˈiː ˈɑː ˈiː, ˈɛs tˈiː ˈɑː ˈA ˈɛs ˈɛs ˈiː, iːsθˈɛtɪks and ðə fˈInᵊl flˈɔː plˈan.
+bm_lewis	true	sˈɛnə ˈɛm jˈuː ˈɛn ˈQ zˈiː flˈuː fɹɒm zjˈʊəɹɪk tə kɹˈakW and sˈW pˈiː ˈA jˈuː ˈɛl ˈQ.
 bm_lewis	true	kˈafA and ɹɪzjˈuːm ɑː tˈIpd wɪð sˈɛpəɹət ˈaksᵊnts.
 bm_lewis	true	ʃˌiː sˈɛd “nˈQ” twˈIs,
 bm_lewis	true	and ɪts ðə jˈuːzəz fˈɔːlt, ˈɪzᵊnt ɪt?
@@ -156,8 +156,8 @@ af_alloy	true	ðə ɹˈWTəɹ ɪz æt wˈʌn hˈʌndɹəd ænd nˈInditˌu pˈYn
 af_alloy	true	ˌɪt wʌz pˈɑpjələɹ ɪn ðə nˌIntˈin nˈIndiz.
 af_alloy	true	jˌu ʃˌʊd hˈɪɹ: “ɪɡzˈæmpəl dˈɑt kˈɑm” ænd “sˈɛTɪŋz dˈɑt ˈɑɹ ˈɛs”; “vˈɜɹʒən tˈu pˈYnt zˈɪɹO”; ði ədɹˈɛs æz “wˈʌn hˈʌndɹəd ænd nˈInditˌu pˈYnt wˈʌn hˈʌndɹəd ænd sˈɪkstiˌAt pˈYnt zˈɪɹO pˈYnt wˈʌn”; “θɹˈi pˈYnt fˈIv ʤˈi bˈi”; “fˈɔɹ pˈWndz ænd nˈIndinˌIn pˈɛns”; “ðə nˌIntˈin nˈIndiz”.
 af_alloy	true	ðə nɑˈiv kæfˈA sˈɜɹvd kɹˈim bɹˈuli ænd ɐ hˌɑləpˈAnO.
-af_alloy	true	ˈO ˈi jˈu vˈi ˈɑɹ ˈi, ˈɛs tˈi ˈɑɹ ɐ ˈɛs ˈɛs ˈi, ɛsθˈɛTɪks ænd ðə fˈInᵊl flˈɔɹ plˈæn.
-af_alloy	true	sˈɛnəɹ ˈɛm jˈu ˈɛn ˈO zˈi flˈu fɹʌm zˈuɹɪk tə kˈA ˈɑɹ ɐ kˈA ˈO dˈʌbᵊlju ænd sˈW pˈi ɐ jˈu ˈɛl ˈO.
+af_alloy	true	ˈO ˈi jˈu vˈi ˈɑɹ ˈi, ˈɛs tˈi ˈɑɹ ˈA ˈɛs ˈɛs ˈi, ɛsθˈɛTɪks ænd ðə fˈInᵊl flˈɔɹ plˈæn.
+af_alloy	true	sˈɛnəɹ ˈɛm jˈu ˈɛn ˈO zˈi flˈu fɹʌm zˈuɹɪk tə kˈA ˈɑɹ ˈA kˈA ˈO dˈʌbᵊlju ænd sˈW pˈi ˈA jˈu ˈɛl ˈO.
 af_alloy	true	kæfˈA ænd ɹəzˈum ɑɹ tˈIpd wɪð sˈɛpəɹət ˈæksˌɛnts.
 af_alloy	true	ʃˌi sˈɛd “nˈO” twˈIs,
 af_alloy	true	ænd ɪts ðə jˈuzəɹz fˈɔlt, ˈɪzᵊnt ɪt?
