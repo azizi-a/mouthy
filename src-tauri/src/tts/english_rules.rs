@@ -1,6 +1,7 @@
 //! English the local voice reads better by rule than by misaki-rs's lexicon:
 //! "read" in the tense a word next to it makes certain ("to read", "has
-//! read", "read-only"), the rest left to misaki-rs's tagger; lowercase
+//! read", "she read"), and otherwise present, as misaki-rs 0.6 read it, since
+//! 0.12's tagger reads most present "read" as "red"; lowercase
 //! "id" as letters; a few words said Mouthy's way, and those the supplement
 //! reads only whole; and hyphens that are no minus sign.
 
@@ -154,7 +155,8 @@ pub(super) fn words(text: &str, lexicon: &Lexicon) -> String {
     let mut copied = 0;
     for (n, &(start, end, _)) in spans.iter().enumerate() {
         let said = match lower[n].as_str() {
-            "read" => tense(text, &spans, &lower, n).and_then(|past| read(lexicon, past)),
+            // With no cue, the present, as misaki-rs 0.6 read it.
+            "read" => read(lexicon, tense(text, &spans, &lower, n).unwrap_or(false)),
             "id" | "ids" if text[start..end].bytes().all(|b| b.is_ascii_lowercase()) => {
                 let id = english_words::initialism("ID", lexicon);
                 if lower[n] == "ids" {
@@ -278,7 +280,7 @@ fn after_have_or_be(before: &[&str]) -> bool {
 }
 
 /// The tense of the `n`th word, "read" (past or not), where a word near it
-/// leaves no doubt; misaki-rs's tagger decides the rest.
+/// leaves no doubt.
 fn tense(text: &str, spans: &[(usize, usize, usize)], lower: &[String], n: usize) -> Option<bool> {
     let (begin, end, sentence) = spans[n];
     // "read-only", "read-along"
@@ -317,7 +319,12 @@ fn tense(text: &str, spans: &[(usize, usize, usize)], lower: &[String], n: usize
     {
         return Some(false);
     }
-    if after_have_or_be(&before) || words.iter().any(|&k| says_past(text, spans, lower, k)) {
+    // "she read": the present would be "reads".
+    let he_or_she = matches!(nearest(&before).0, Some("he" | "she"));
+    if he_or_she
+        || after_have_or_be(&before)
+        || words.iter().any(|&k| says_past(text, spans, lower, k))
+    {
         return Some(true);
     }
     None
@@ -403,7 +410,7 @@ mod tests {
     }
 
     #[test]
-    fn read_changes_only_where_a_word_next_to_it_is_sure() {
+    fn read_is_present_unless_a_word_next_to_it_says_past() {
         assert_eq!(
             said("It has already been read."),
             "It has already been [read](/ɹˈɛd/)."
@@ -412,22 +419,20 @@ mod tests {
             said("They haven't read it. I've read it."),
             "They haven't [read](/ɹˈɛd/) it. I've [read](/ɹˈɛd/) it."
         );
+        // The present after "she" would be "reads".
         assert_eq!(
             said("She read it. Did she read it?"),
-            "She read it. Did she [read](/ɹˈiːd/) it?"
+            "She [read](/ɹˈɛd/) it. Did she [read](/ɹˈiːd/) it?"
+        );
+        assert_eq!(
+            said("The book she read was long."),
+            "The book she [read](/ɹˈɛd/) was long."
         );
         assert_eq!(said("The read-only file"), "The [read](/ɹˈiːd/)-only file");
         assert_eq!(said("[read](/x/) it"), "[read](/x/) it");
-        // Nothing next to these is sure, so misaki-rs's tagger decides.
-        for text in [
-            "Voices read each sentence.",
-            "The detective read the note.",
-            "The book she read was long.",
-            "I read the docs, and the answer is no.",
-            "People in London read the Metro every morning.",
-            "If you are upgrading, first read the notes.",
-        ] {
-            assert_eq!(said(text), text);
+        // No cue: the present, as misaki-rs 0.6 read it, even for a past.
+        for text in ["Voices read each sentence.", "The detective read the note."] {
+            assert!(said(text).contains("[read](/ɹˈiːd/)"), "{text}");
         }
     }
 
@@ -441,36 +446,45 @@ mod tests {
             .is_some_and(|p| p.replace(['ˈ', 'ˌ'], "").contains("ɹɛd"))
     }
 
+    /// The tense a word next to the first "read" in `text` gives it.
+    fn cue(text: &str) -> Option<bool> {
+        let spans = word_spans(text);
+        let lower: Vec<String> = spans
+            .iter()
+            .map(|&(a, b, _)| text[a..b].to_ascii_lowercase())
+            .collect();
+        let n = lower.iter().position(|w| w == "read")?;
+        tense(text, &spans, &lower, n)
+    }
+
     /// The fixture's sentences: two reviews', narrative, news and email ones
     /// written for this, and unseen ones, with how many of each the voice
-    /// reads right. Wherever plain misaki-rs 0.12 is right, so is the rule.
+    /// reads right; a present is read as past only where a word says so.
     #[test]
-    fn read_is_right_where_plain_misaki_is() {
+    fn read_is_right_in_most_sentences() {
         const RIGHT: &[(&str, usize)] = &[
-            ("review", 22),
-            ("written", 26),
-            ("unseen", 29),
-            ("review2", 37),
+            ("review", 12),
+            ("written", 21),
+            ("unseen", 22),
+            ("review2", 30),
         ];
         let table = include_str!("fixtures/read-tense.tsv");
         for dialect in [Dialect::British, Dialect::American] {
             let g2p = english_g2p(dialect);
-            let plain = misaki_rs::G2P::new(dialect.language());
             for (set, floor) in RIGHT {
-                let (mut right, mut harmed) = (0, Vec::new());
+                let (mut right, mut uncued) = (0, Vec::new());
                 for line in table.lines().filter(|l| l.starts_with(&format!("{set}\t"))) {
                     let [_, tense, sentence] = line.splitn(3, '\t').collect::<Vec<_>>()[..] else {
                         panic!("{line}");
                     };
                     let text = normalize(sentence);
-                    let past = tense == "past";
-                    let ours = reads_past(&g2p, &prepared_english(&g2p, dialect, &text)) == past;
-                    right += usize::from(ours);
-                    if !ours && reads_past(&plain, &text) == past {
-                        harmed.push(sentence);
+                    let past = reads_past(&g2p, &prepared_english(&g2p, dialect, &text));
+                    right += usize::from(past == (tense == "past"));
+                    if past && tense != "past" && cue(&text) != Some(true) {
+                        uncued.push(sentence);
                     }
                 }
-                assert!(harmed.is_empty(), "{dialect:?} {set}: {harmed:#?}");
+                assert!(uncued.is_empty(), "{dialect:?} {set}: {uncued:#?}");
                 assert!(right >= *floor, "{dialect:?} {set}: {right}");
             }
         }
