@@ -1529,6 +1529,32 @@ mod tests {
     }
 
     #[test]
+    fn british_ise_spellings_read_as_misaki_reads_them() {
+        for dialect in [Dialect::British, Dialect::American] {
+            let g2p = english_g2p(dialect);
+            let plain = G2P::new(dialect.language());
+            let language = english_of(dialect);
+            let sentence = "We are finalising the report and personalising the emails.";
+            assert_eq!(
+                read(&g2p, language, sentence),
+                plain.g2p(sentence).unwrap().0
+            );
+            let finalising = plain.g2p("finalising").unwrap().0;
+            let capitals = read(&g2p, language, "FINALISING the finaliser.");
+            assert!(capitals.starts_with(&finalising), "{dialect:?}: {capitals}");
+            for (british, american) in [("tokenising", "tokenizing"), ("tokeniser", "tokenizer")] {
+                let read_as = |word| read(&g2p, language, word);
+                assert_eq!(
+                    read_as(british),
+                    read_as(american),
+                    "{dialect:?}: {british}"
+                );
+                assert!(!read_as(british).contains('❓'), "{dialect:?}: {british}");
+            }
+        }
+    }
+
+    #[test]
     fn capitals_read_as_their_lowercase_words() {
         let unstressed = |p: String| p.replace(['ˈ', 'ˌ'], "");
         for dialect in [Dialect::British, Dialect::American] {

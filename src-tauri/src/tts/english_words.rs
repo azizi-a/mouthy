@@ -439,6 +439,7 @@ fn read(word: &str, lexicon: &Lexicon, letters_first: bool) -> Option<String> {
         return None;
     }
     known(word, lexicon)
+        .or_else(|| american(word, lexicon, letters_first))
         .or_else(|| prefixed(word, lexicon, true))
         .or_else(|| suffixed(word, lexicon, true))
         .or_else(|| compound(word, lexicon))
@@ -446,6 +447,18 @@ fn read(word: &str, lexicon: &Lexicon, letters_first: bool) -> Option<String> {
         .or_else(|| inflected(word, lexicon))
         .or_else(|| letters_first.then(|| lettered(word, lexicon)).flatten())
         .map(with_primary)
+}
+
+/// A British "-ise" spelling read as its "-ize" one, which sounds the same
+/// ("tokenising").
+fn american(word: &str, lexicon: &Lexicon, letters_first: bool) -> Option<String> {
+    const ISE: [&str; 8] = [
+        "isations", "isation", "isers", "iser", "ising", "ises", "ised", "ise",
+    ];
+    let (stem, ending) = ISE
+        .iter()
+        .find_map(|ending| Some((word.strip_suffix(ending)?, ending)))?;
+    read(&format!("{stem}iz{}", &ending[2..]), lexicon, letters_first)
 }
 
 /// `word` as `RESPELLED` or misaki-rs's lexicons have it.
