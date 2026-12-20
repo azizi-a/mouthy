@@ -794,7 +794,7 @@ pub(super) fn spelling_g2p(dialect: Dialect) -> G2P {
     let spellings = Arc::new(OnceLock::new());
     let fallback = Spell(spellings.clone());
     let g2p = G2P::with_fallback(dialect.language(), Some(Box::new(fallback)));
-    // Single characters never reach the fallback, so this cannot recurse.
+    // Spell declines every word until this is set, so reading the letters cannot recurse.
     let _ = spellings.set(espeak::Spellings::of(&g2p));
     g2p
 }

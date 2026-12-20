@@ -163,7 +163,7 @@ fn g2p_with_timeout(dialect: Dialect, program: PathBuf, timeout: Duration) -> G2
         spellings: spellings.clone(),
     };
     let g2p = G2P::with_fallback(dialect.language(), Some(Box::new(fallback)));
-    // Single characters never reach the fallback, so this cannot recurse.
+    // misaki-rs reads every letter from its lexicon, so this asks espeak-ng nothing.
     let _ = spellings.set(Spellings::of(&g2p));
     g2p
 }
