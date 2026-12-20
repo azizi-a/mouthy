@@ -1548,6 +1548,11 @@ mod tests {
             let finalising = plain.g2p("finalising").unwrap().0;
             let capitals = read(&g2p, language, "FINALISING the finaliser.");
             assert!(capitals.starts_with(&finalising), "{dialect:?}: {capitals}");
+            // A name keeps its "-ise": Denise is no "denize".
+            assert!(
+                !read(&g2p, language, "Denise").contains("nIz"),
+                "{dialect:?}"
+            );
             for (british, american) in [("tokenising", "tokenizing"), ("tokeniser", "tokenizer")] {
                 let read_as = |word| read(&g2p, language, word);
                 assert_eq!(
