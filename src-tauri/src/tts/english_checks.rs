@@ -32,8 +32,9 @@ fn is_word(text: &str) -> bool {
     is_plain_word(text) && text.chars().any(|c| c.is_ascii_alphabetic())
 }
 
-/// Said as letters on purpose, as misaki-rs 0.6 said them.
-const READ_AS_LETTERS: &[&str] = &["id", "ids"];
+/// Said as letters on purpose: "id" as misaki-rs 0.6 said it, and the words
+/// whose 0.6 reading would read their capitals as a word ("URIs", "IDEs").
+const READ_AS_LETTERS: &[&str] = &["id", "ids", "uri", "ide", "av", "crl", "mib"];
 
 /// Each sentence's heteronym, and what its symbols must hold in British and
 /// American English.
@@ -130,34 +131,64 @@ pub(super) fn corpora() -> (PathBuf, Vec<(String, String)>) {
     (dir, sentences)
 }
 
-/// Records the words a fallback answered.
+/// Each word misaki-rs asked the fallback about, and whether it answered.
+type Asked = Arc<Mutex<Vec<(String, bool)>>>;
+
 struct Recording {
     inner: Spell,
-    answered: Arc<Mutex<Vec<String>>>,
+    asked: Asked,
 }
 
 impl Fallback for Recording {
     fn phonemize(&self, word: &str) -> Result<String, FallbackError> {
         let said = self.inner.phonemize(word);
-        if said.is_ok() {
-            self.answered.lock().unwrap().push(word.to_string());
-        }
+        let answered = said.is_ok();
+        self.asked
+            .lock()
+            .unwrap()
+            .push((word.to_string(), answered));
         said
     }
 }
 
-/// The session's G2P with its fallback's answers recorded.
-fn recorded(dialect: Dialect) -> (G2P, Arc<Mutex<Vec<String>>>) {
+/// The session's G2P, recording what it asks its fallback.
+fn recorded(dialect: Dialect) -> (G2P, Asked) {
     let spellings = Arc::new(OnceLock::new());
-    let answered = Arc::default();
+    let asked = Asked::default();
     let fallback = Recording {
         inner: Spell(spellings.clone()),
-        answered: Arc::clone(&answered),
+        asked: Arc::clone(&asked),
     };
     let mut g2p = G2P::with_fallback(dialect.language(), Some(Box::new(fallback)));
     let _ = spellings.set(Spellings::of(&g2p));
     supplement::add(&mut g2p.lexicon, dialect);
-    (g2p, answered)
+    (g2p, asked)
+}
+
+fn texts(tokens: &[MToken]) -> Vec<&str> {
+    tokens.iter().map(|t| t.text.as_str()).collect()
+}
+
+/// The tokens `after` reads otherwise than `before`, where `before` read
+/// them; a word up to two tokens from a silence `after` changed may change
+/// with it ("the" before a vowel, a stress).
+fn changed(after: &[MToken], before: &[MToken]) -> Vec<(usize, String)> {
+    let touched = |k: usize| {
+        before
+            .get(k)
+            .is_some_and(|b| silent(b) && after[k].phonemes != b.phonemes)
+    };
+    (0..before.len())
+        .filter(|&i| !silent(&before[i]) && after[i].phonemes != before[i].phonemes)
+        .filter(|&i| !(i.saturating_sub(2)..=i + 2).any(touched))
+        .map(|i| {
+            let (a, b) = (&after[i], &before[i]);
+            (
+                i,
+                format!("{} {:?} became {:?}", b.text, b.phonemes, a.phonemes),
+            )
+        })
+        .collect()
 }
 
 /// Overrides Mouthy spelled letter by letter inside a joined word.
@@ -182,7 +213,7 @@ fn spelled_overrides(prepared: &str, g2p: &G2P) -> Vec<String> {
 }
 
 /// No word is silent, none misaki-rs 0.6's lexicons held is spelled, and
-/// every name in the names corpus is read:
+/// every name in the names corpus but Uri is read:
 /// `MOUTHY_ENGLISH_CORPORA=<dir> cargo test -- --ignored no_word_0_6_read_is_lost`.
 #[test]
 #[ignore = "needs MOUTHY_ENGLISH_CORPORA"]
@@ -191,14 +222,17 @@ fn no_word_0_6_read_is_lost() {
     for (dialect, name) in DIALECTS {
         let list = std::fs::read_to_string(dir.join(format!("known-to-0.6-{name}.txt"))).unwrap();
         let known_to_0_6: BTreeSet<&str> = list.lines().collect();
-        let (g2p, answered) = recorded(dialect);
+        let (g2p, asked) = recorded(dialect);
         let mut lost = BTreeSet::new();
         let mut names_read = 0;
         for (id, sentence) in &sentences {
-            answered.lock().unwrap().clear();
+            asked.lock().unwrap().clear();
             let prepared = prepared_english(&g2p, dialect, sentence);
             let read = g2p.g2p(&prepared).unwrap().1;
-            let mut spelled = std::mem::take(&mut *answered.lock().unwrap());
+            let mut spelled: Vec<String> = std::mem::take(&mut *asked.lock().unwrap())
+                .into_iter()
+                .filter_map(|(word, answered)| answered.then_some(word))
+                .collect();
             spelled.extend(spelled_overrides(&prepared, &g2p));
             for token in read.iter().filter(|t| is_word(&t.text) && silent(t)) {
                 lost.insert(format!("{id} silent: {}", token.text));
@@ -223,45 +257,84 @@ fn no_word_0_6_read_is_lost() {
             }
         }
         assert!(lost.is_empty(), "{name}: {lost:#?}");
-        assert_eq!(names_read, 1_308, "{name}: names read");
+        assert_eq!(names_read, 1_307, "{name}: names read");
     }
 }
 
-/// The fallback answers only one plain word, and answering loses nothing a
-/// run without it read:
+/// misaki-rs also asks the fallback about words joined to digits or symbols:
+/// it answers every plain word and no other, and changes no reading the run
+/// without it gave:
 /// `MOUTHY_ENGLISH_CORPORA=<dir> cargo test -- --ignored the_fallback_answers`.
 #[test]
 #[ignore = "needs MOUTHY_ENGLISH_CORPORA"]
 fn the_fallback_answers_only_plain_words_and_loses_nothing() {
     let (_, sentences) = corpora();
     for (dialect, name) in DIALECTS {
-        let (with, answered) = recorded(dialect);
+        let (with, asked) = recorded(dialect);
         let mut without = G2P::new(dialect.language());
         supplement::add(&mut without.lexicon, dialect);
         let mut problems = Vec::new();
+        let mut joined = 0;
         for (id, sentence) in &sentences {
+            asked.lock().unwrap().clear();
             let prepared = prepared_english(&with, dialect, sentence);
             let read = with.g2p(&prepared).unwrap().1;
             let plain = without.g2p(&prepared).unwrap().1;
-            let texts =
-                |tokens: &[MToken]| tokens.iter().map(|t| t.text.clone()).collect::<Vec<_>>();
             if texts(&read) != texts(&plain) {
                 problems.push(format!("{id}: words differ"));
                 continue;
             }
-            for (a, b) in read.iter().zip(&plain) {
-                if !silent(b) && silent(a) {
-                    problems.push(format!("{id}: {} lost", a.text));
+            problems.extend(
+                changed(&read, &plain)
+                    .into_iter()
+                    .map(|(_, c)| format!("{id}: {c}")),
+            );
+            for (word, answered) in asked.lock().unwrap().iter() {
+                let plain_word = is_plain_word(word);
+                joined += usize::from(!plain_word);
+                if *answered != plain_word {
+                    problems.push(format!("{id}: {word} answered {answered}"));
                 }
             }
         }
-        let answered = answered.lock().unwrap();
-        problems.extend(
-            answered
-                .iter()
-                .filter(|w| !is_plain_word(w))
-                .map(|w| format!("answered {w}")),
-        );
+        assert!(joined > 0, "{name}: no joined word was asked about");
         assert!(problems.is_empty(), "{name}: {problems:#?}");
+    }
+}
+
+/// The session reads every word plain misaki-rs 0.12 reads as it does: the
+/// supplement and the fallback only fill its silences, and read the capitals
+/// it spells as letters:
+/// `MOUTHY_ENGLISH_CORPORA=<dir> cargo test -- --ignored no_reading_0_12_gives`.
+#[test]
+#[ignore = "needs MOUTHY_ENGLISH_CORPORA"]
+fn no_reading_0_12_gives_is_changed() {
+    let (_, sentences) = corpora();
+    let capitals = |t: &MToken| {
+        t.text
+            .as_bytes()
+            .windows(2)
+            .any(|pair| pair.iter().all(u8::is_ascii_uppercase))
+    };
+    for (dialect, name) in DIALECTS {
+        let (session, _) = recorded(dialect);
+        let plain = G2P::new(dialect.language());
+        let mut changes = Vec::new();
+        for (id, sentence) in &sentences {
+            let prepared = prepared_english(&session, dialect, sentence);
+            let read = session.g2p(&prepared).unwrap().1;
+            let before = plain.g2p(&prepared).unwrap().1;
+            if texts(&read) != texts(&before) {
+                changes.push(format!("{id}: words differ"));
+                continue;
+            }
+            let found = changed(&read, &before).into_iter();
+            changes.extend(
+                found
+                    .filter(|&(i, _)| !capitals(&before[i]))
+                    .map(|(_, c)| format!("{id}: {c}")),
+            );
+        }
+        assert!(changes.is_empty(), "{name}: {changes:#?}");
     }
 }
