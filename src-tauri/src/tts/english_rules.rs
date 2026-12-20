@@ -11,16 +11,49 @@ use misaki_rs::lexicon::{Lexicon, PhonemeEntry};
 use misaki_rs::Language;
 
 /// Words between "read" and the verb that decides its tense.
-const SKIPPED: &[&str] = &["not", "already", "also", "still", "just", "never", "only"];
+const SKIPPED: &[&str] = &[
+    "not", "already", "also", "still", "just", "never", "ever", "only", "then",
+];
 const HAVE_OR_BE: &[&str] = &[
     "have", "has", "had", "having", "be", "am", "is", "are", "was", "were", "been", "being",
 ];
-/// Words that put a sentence in the past.
-const PAST: &[&str] = &["yesterday", "ago", "last", "earlier", "previously"];
-/// Verbs before "he/she/it" that take the plain form ("did she read").
+/// "is" or "has" run into the word before; "let's" is "let us".
+const IS_OR_HAS: &[&str] = &[
+    "he's", "she's", "it's", "that's", "there's", "here's", "what's", "who's", "where's",
+];
+const SUBJECTS: &[&str] = &["i", "you", "he", "she", "it", "we", "they"];
+const PRONOUNS: &[&str] = &[
+    "i", "you", "he", "she", "it", "we", "they", "me", "him", "her", "us", "them",
+];
+/// Words that put a sentence in the past wherever they stand.
+const PAST: &[&str] = &["yesterday", "ago", "previously"];
+/// Times after "last" that put a sentence in the past ("last week", not "the last line").
+const LAST: &[&str] = &[
+    "night",
+    "week",
+    "weekend",
+    "month",
+    "year",
+    "time",
+    "morning",
+    "evening",
+    "summer",
+    "winter",
+    "spring",
+    "autumn",
+    "monday",
+    "tuesday",
+    "wednesday",
+    "thursday",
+    "friday",
+    "saturday",
+    "sunday",
+];
+/// Words after which "read" is the plain form, straight after them or after
+/// a pronoun ("to read", "did she read", "let them read"), whatever the time.
 const PLAIN_FORM: &[&str] = &[
     "do", "does", "did", "will", "would", "can", "could", "should", "shall", "may", "might",
-    "must", "to", "let", "lets", "make", "makes", "made", "help", "helps",
+    "must", "to", "let", "let's", "lets", "make", "makes", "made", "help", "helps",
 ];
 
 /// Words said Mouthy's way: written form, British, American; an empty
@@ -77,13 +110,12 @@ pub(super) fn words(text: &str, lexicon: &Lexicon) -> String {
                     .filter(in_sentence)
                     .map(|k| lower[k].as_str())
                     .collect();
-                let past = (0..lower.len())
+                let past_time = (0..lower.len())
                     .filter(in_sentence)
-                    .any(|k| PAST.contains(&lower[k].as_str()));
-                read(
-                    lexicon,
-                    past || after_have_or_be(&before) || after_he_she_it(&before),
-                )
+                    .any(|k| says_past(text, &spans, &lower, k));
+                let past = !plain_form(&before)
+                    && (past_time || after_have_or_be(&before) || after_he_she_it(&before));
+                read(lexicon, past)
             }
             "id" | "ids" if text[start..end].bytes().all(|b| b.is_ascii_lowercase()) => {
                 let id = english_words::initialism("ID", lexicon);
@@ -157,26 +189,65 @@ fn nearest<'a>(before: &[&'a str]) -> (Option<&'a str>, Option<&'a str>) {
     (words.next().copied(), words.next().copied())
 }
 
-/// "has read", "is read", "I've read", "isn't read".
+/// `word` without "n't": "can't" is "can", "won't" is "will".
+fn base(word: &str) -> &str {
+    match word.strip_suffix("n't") {
+        Some("ca") => "can",
+        Some("wo") => "will",
+        Some("sha") => "shall",
+        Some(verb) => verb,
+        None => word,
+    }
+}
+
+/// "to read", "can't read", "did she read", "let's read", "let them read".
+fn plain_form(before: &[&str]) -> bool {
+    match nearest(before) {
+        (Some(word), _) if PLAIN_FORM.contains(&base(word)) => true,
+        (Some(pronoun), Some(verb)) => {
+            PRONOUNS.contains(&pronoun) && PLAIN_FORM.contains(&base(verb))
+        }
+        _ => false,
+    }
+}
+
+/// "has read", "is read", "I've read", "isn't read", "have you read".
 fn after_have_or_be(before: &[&str]) -> bool {
-    let (Some(word), _) = nearest(before) else {
+    let (Some(word), verb) = nearest(before) else {
         return false;
     };
-    let word = word.strip_suffix("n't").unwrap_or(word);
-    HAVE_OR_BE.contains(&word)
-        || ["'ve", "'s", "'re", "'m"]
+    let have_subject = verb.is_some_and(|verb| {
+        SUBJECTS.contains(&word) && ["have", "has", "had"].contains(&base(verb))
+    });
+    HAVE_OR_BE.contains(&base(word))
+        || IS_OR_HAS.contains(&word)
+        || ["'ve", "'re", "'m"]
             .iter()
             .any(|ending| word.len() > ending.len() && word.ends_with(ending))
+        || have_subject
 }
 
 /// "he read", "she read", "it read": the present tense would be "reads".
 fn after_he_she_it(before: &[&str]) -> bool {
-    match nearest(before) {
-        (Some("he" | "she" | "it"), Some(verb)) => {
-            !PLAIN_FORM.contains(&verb.strip_suffix("n't").unwrap_or(verb))
+    matches!(nearest(before), (Some("he" | "she" | "it"), _))
+}
+
+/// Whether the `k`th word is a time in the past: "yesterday", "last week",
+/// "earlier" closing a clause or before "today".
+fn says_past(text: &str, spans: &[(usize, usize, usize)], lower: &[String], k: usize) -> bool {
+    let next = lower
+        .get(k + 1)
+        .filter(|_| spans[k + 1].2 == spans[k].2)
+        .map(String::as_str);
+    match lower[k].as_str() {
+        "last" => next.is_some_and(|next| LAST.contains(&next)),
+        "earlier" => {
+            let closes = !text[spans[k].1..]
+                .trim_start_matches(' ')
+                .starts_with(|c: char| c.is_alphabetic());
+            closes || matches!(next, Some("today" | "tonight" | "this" | "that"))
         }
-        (Some("he" | "she" | "it"), None) => true,
-        _ => false,
+        word => PAST.contains(&word),
     }
 }
 
@@ -238,6 +309,38 @@ mod tests {
         );
         assert_eq!(said("The read-only file"), "The [read](/ɹˈiːd/)-only file");
         assert_eq!(said("[read](/x/) it"), "[read](/x/) it");
+    }
+
+    #[test]
+    fn read_is_plain_after_a_modal_and_past_only_after_a_time() {
+        let reed = |text: &str| said(text).contains("](/ɹˈiːd/)");
+        let red = |text: &str| said(text).contains("](/ɹˈɛd/)");
+        for text in [
+            "Let's read the docs.",
+            "Did you read it yesterday?",
+            "Didn't he read it last week?",
+            "I wanted to read it yesterday.",
+            "Read the last line.",
+            "Read the earlier chapters.",
+            "If you are upgrading from an earlier release, first read the notes.",
+            "Press it to read the text you last copied.",
+            "It's a good read.",
+        ] {
+            assert!(reed(text), "{text}: {}", said(text));
+        }
+        for text in [
+            "Have you read it?",
+            "Hadn't they read it?",
+            "the best book I've ever read",
+            "We read it last week.",
+            "I read it earlier.",
+            "Earlier, I read it.",
+            "I read it earlier today.",
+            "It's read every day.",
+            "Commands are then read from the file.",
+        ] {
+            assert!(red(text), "{text}: {}", said(text));
+        }
     }
 
     #[test]
