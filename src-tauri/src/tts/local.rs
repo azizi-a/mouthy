@@ -1062,7 +1062,8 @@ fn reading(g2p: &G2P, names: Names, text: &str, language: VoiceLanguage) -> Stri
     if !is_english(language) {
         return plain;
     }
-    let words = english_rules::hyphens(&expand_numbers(&expand_abbreviations(&plain)));
+    let codes = english_rules::code_hyphens(&expand_abbreviations(&plain));
+    let words = english_rules::number_hyphens(&expand_numbers(&codes));
     let words = english_rules::words(&spell_out(&words, &g2p.lexicon), &g2p.lexicon);
     english_words::read_unknown_words(&words, &g2p.lexicon, names)
 }

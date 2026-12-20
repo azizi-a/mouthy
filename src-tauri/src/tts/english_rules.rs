@@ -136,27 +136,53 @@ const SAID: &[(&str, &str, &str)] = &[
     ("elsewhere", "", "ˈɛlswˌɛɹ"),
 ];
 
-/// `text` with a hyphen between a letter or digit and a digit read as a
-/// space, after `expand_numbers` has read ranges as "to": misaki-rs would say
-/// "minus" in "GPT-4" and "UTF-8", and run "2026-11-17" together. Not after
-/// one letter, which it reads by name ("F-16"), where "A 1" would be "a".
-pub(super) fn hyphens(text: &str) -> String {
+/// `text` with a hyphen joining a code to a number read as a space, and the
+/// hyphens between the numbers after it: misaki-rs would say "minus" in
+/// "GPT-4" and "UTF-8", and `expand_numbers` would read "Windows-1252" as one
+/// word with a year in it. Not after one letter, which misaki-rs reads by
+/// name ("F-16"), where "A 1" would be "a".
+pub(super) fn code_hyphens(text: &str) -> String {
+    let chars: Vec<char> = text.chars().collect();
+    let mut out = String::with_capacity(text.len());
+    // Inside a code's dash-joined numbers ("ISO-8859-1").
+    let mut chain = false;
+    for (i, &c) in chars.iter().enumerate() {
+        if c == '-' && chars.get(i + 1).is_some_and(char::is_ascii_digit) {
+            let run: Vec<char> = chars[..i]
+                .iter()
+                .rev()
+                .take_while(|c| c.is_ascii_alphanumeric())
+                .copied()
+                .collect();
+            let code = run.len() > 1 && run.iter().any(char::is_ascii_alphabetic);
+            let number = chain && !run.is_empty() && run.iter().all(char::is_ascii_digit);
+            if code || number {
+                out.push(' ');
+                chain = true;
+                continue;
+            }
+        }
+        chain &= c.is_ascii_alphanumeric();
+        out.push(c);
+    }
+    out
+}
+
+/// `text` with a hyphen between numbers `expand_numbers` left read as a
+/// space: misaki-rs would run "2026-11-17" and "020-7946-0958" together.
+pub(super) fn number_hyphens(text: &str) -> String {
     let chars: Vec<char> = text.chars().collect();
     chars
         .iter()
         .enumerate()
         .map(|(i, &c)| {
-            if c != '-' || !chars.get(i + 1).is_some_and(char::is_ascii_digit) {
-                return c;
-            }
-            let before = chars[..i]
-                .iter()
-                .rev()
-                .take_while(|c| c.is_ascii_alphanumeric());
-            match before.count() {
-                0 => c,
-                1 if chars[i - 1].is_ascii_alphabetic() => c,
-                _ => ' ',
+            let numbers = i > 0
+                && chars[i - 1].is_ascii_digit()
+                && chars.get(i + 1).is_some_and(char::is_ascii_digit);
+            if c == '-' && numbers {
+                ' '
+            } else {
+                c
             }
         })
         .collect()
@@ -620,9 +646,10 @@ mod tests {
         }
     }
 
-    /// Through the whole reading: `expand_numbers` has made ranges "to" and
-    /// a lone minus "minus", so the rule meets codes ("GPT-4", "UTF-8",
-    /// "Kokoro-82M"), dates and phone numbers.
+    /// Through the whole reading: codes ("GPT-4", "Kokoro-82M") lose their
+    /// hyphen before `expand_numbers` reads a number in them as a year; it
+    /// makes ranges "to" and a lone minus "minus"; dates and phone numbers
+    /// lose theirs after.
     #[test]
     fn hyphens_before_a_number_are_no_minus() {
         let g2p = english_g2p(Dialect::British);
@@ -631,6 +658,8 @@ mod tests {
         for code in ["GPT-4", "GPT-4o", "UTF-8", "SHA-256", "Kokoro-82M"] {
             assert!(!read(code).contains("mˈInəs"), "{code}: {}", read(code));
         }
+        assert_eq!(reading("Windows-1252"), "Windows twelve fifty-two");
+        assert_eq!(reading("ISO-8859-1"), "ISO eighty-eight fifty-nine 1");
         assert_eq!(reading("2026-11-17"), "2026 11 17");
         assert_eq!(reading("020-7946-0958"), "020 7946 0958");
         assert_eq!(reading("pages 10-12"), "pages 10 to 12");
