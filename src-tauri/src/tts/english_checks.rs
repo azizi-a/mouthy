@@ -338,3 +338,44 @@ fn no_reading_0_12_gives_is_changed() {
         assert!(changes.is_empty(), "{name}: {changes:#?}");
     }
 }
+
+/// "read" in its tense in 133 of the corpora's 145 (plain misaki-rs 0.12: 108
+/// British, 110 American), judged by hand in `read-tense.txt` beside them:
+/// `MOUTHY_ENGLISH_CORPORA=<dir> cargo test -- --ignored read_in_its_tense`.
+#[test]
+#[ignore = "needs MOUTHY_ENGLISH_CORPORA"]
+fn read_in_its_tense_on_the_corpora() {
+    let (dir, sentences) = corpora();
+    let judged = std::fs::read_to_string(dir.join("read-tense.txt")).unwrap();
+    let judged: std::collections::HashMap<&str, Vec<bool>> = judged
+        .lines()
+        .filter_map(|l| l.split_once(' '))
+        .map(|(id, tenses)| (id, tenses.split(' ').map(|t| t == "D").collect()))
+        .collect();
+    for (dialect, name) in DIALECTS {
+        let g2p = english_g2p(dialect);
+        let (mut right, mut wrong) = (0, Vec::new());
+        for (id, sentence) in &sentences {
+            let Some(want) = judged.get(id.as_str()) else {
+                continue;
+            };
+            let read: Vec<bool> = tokens(&g2p, dialect, sentence)
+                .iter()
+                .filter(|t| t.text.to_ascii_lowercase().split('-').any(|p| p == "read"))
+                .map(|t| {
+                    let p = t.phonemes.as_deref().unwrap_or_default();
+                    p.replace(['ˈ', 'ˌ'], "").contains("ɹɛd")
+                })
+                .collect();
+            for (k, past) in want.iter().enumerate() {
+                if read.get(k) == Some(past) {
+                    right += 1;
+                } else {
+                    wrong.push(format!("{id}#{k}"));
+                }
+            }
+        }
+        println!("{name}: {right}/145 {wrong:?}");
+        assert!(right >= 133, "{name}: {right}/145, wrong: {wrong:?}");
+    }
+}

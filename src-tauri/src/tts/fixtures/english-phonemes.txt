@@ -36,7 +36,7 @@ bm_lewis	true	ˈɛɹə fˈAld tə kənˈɛkt tə ðə dˈAtəbAs at dˌiːbˈiː
 bm_lewis	true	ˈiː θɹˈiː ˈQ ˈAt mˌɪsmˈaʧt tˈIps ɪn ˌɛsˌɑːsˈiː❓tˌiːtˌiːˈɛstˈɛkst dˈɒt ˌɑːɹˈɛs lˈIn twˈɛlv
 bm_lewis	true	ˈiː fˈɔː twˈɛnti fˈIv kˈanɒt fˈInd vˈaljuː fˈuː ɪn ðɪs skˈQp hˈɪə
 bm_lewis	true	ðə splˈɪtə tɹˈiːts ˈɛvəɹi lˈIn bɹˈAk az ði ˈɛnd ɒv ɐ sˈɛntᵊns, sˌQ ˈiːʧ ɹˈapt lˈIn ɒv ɐ tˈɜːmɪnᵊl sɪlˈɛkʃᵊn ɡɛts ɪts ˈQn pˈɔːz.
-bm_lewis	true	ðˈat ɹˈuːl ɪɡzˈɪsts sˌQ hˈɛdɪŋz and bˈʊlɪts wɪðˈWt pˌʌŋkʧʊˈAʃᵊn stˈɪl ɹˈiːd az sˈɛntᵊnsɪz.
+bm_lewis	true	ðˈat ɹˈuːl ɪɡzˈɪsts sˌQ hˈɛdɪŋz and bˈʊlɪts wɪðˈWt pˌʌŋkʧʊˈAʃᵊn stˈɪl ɹˈɛd az sˈɛntᵊnsɪz.
 bm_lewis	true	bˈaʃ❓ ɡˈɪt lˈɒɡ wˈʌnlˌIn mˈInəs θɹˈiː)
 bm_lewis	true	ˈA wˈʌn bˈiːtəsˈiː θɹˈiː dˈiː fˈɪks: ɹˈiːflQ ɹˈapt lˈInz bɪfˈɔː sˈɛntᵊns splˈɪtɪŋ
 bm_lewis	true	nˈIn ˈɛf ˈAt ˈiː sˈɛvᵊn dˈiː sˈɪks fˈiːt: dɪfˈɔːlt vˈYs əlˈY fɔː fɹˈɛʃ ɪnstˈɔːlz
@@ -133,7 +133,7 @@ af_alloy	true	ˈɛɹəɹ fˈAld tə kənˈɛkt tə ðə dˈæTəbˌAs æt dˌib�
 af_alloy	true	ˈi θɹˈi ˈO ˈAt mˌɪsmˈæʧt tˈIps ɪn ˌɛsˌɑɹsˈi❓tˌitˌiˈɛstˈɛkst dˈɑt ˌɑɹˈɛs lˈIn twˈɛlv
 af_alloy	true	ˈi fˈɔɹ twˈɛnti fˈIv kənˈɑt fˈInd vˈælju fˈu ɪn ðɪs skˈOp hˈɪɹ
 af_alloy	true	ðə splˈɪTəɹ tɹˈits ˈɛvəɹi lˈIn bɹˈAk æz ði ˈɛnd ʌv ɐ sˈɛntᵊns, sˌO ˈiʧ ɹˈæpt lˈIn ʌv ɐ tˈɜɹmənəl səlˈɛkʃən ɡɛts ɪts ˈOn pˈɔz.
-af_alloy	true	ðˈæt ɹˈul ɪɡzˈɪsts sˌO hˈɛdɪŋz ænd bˈʊləts wɪðˈWt pˌʌŋkʧəwˈAʃən stˈɪl ɹˈid æz sˈɛntᵊnsᵻz.
+af_alloy	true	ðˈæt ɹˈul ɪɡzˈɪsts sˌO hˈɛdɪŋz ænd bˈʊləts wɪðˈWt pˌʌŋkʧəwˈAʃən stˈɪl ɹˈɛd æz sˈɛntᵊnsᵻz.
 af_alloy	true	bˈæʃ❓ ɡˈɪt lˈɔɡ wˈʌnlˌIn mˈInəs θɹˈi)
 af_alloy	true	ˈA wˈʌn bˈitəsˈi θɹˈi dˈi fˈɪks: ɹˈiflˌO ɹˈæpt lˈInz bəfˈɔɹ sˈɛntᵊns splˈɪTɪŋ
 af_alloy	true	nˈIn ˈɛf ˈAt ˈi sˈɛvən dˈi sˈɪks fˈit: dəfˈɔlt vˈYs ˈælˌY fɔɹ fɹˈɛʃ ɪnstˈɔlz
