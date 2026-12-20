@@ -62,7 +62,7 @@ const REPEAT_GAP: Duration = Duration::from_millis(100);
 fn preview_text(language: VoiceLanguage) -> &'static str {
     match language {
         VoiceLanguage::AmericanEnglish | VoiceLanguage::BritishEnglish => {
-            "Hi. This is how I sound when I read your text aloud."
+            "Hi. This is how I sound reading your text aloud."
         }
         VoiceLanguage::Spanish => "Hola. Así sueno cuando leo tu texto en voz alta.",
         VoiceLanguage::French => {
