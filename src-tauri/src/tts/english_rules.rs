@@ -161,8 +161,7 @@ pub(super) fn words(text: &str, lexicon: &Lexicon) -> String {
     let mut copied = 0;
     for (n, &(start, end, _)) in spans.iter().enumerate() {
         let said = match lower[n].as_str() {
-            // With no cue, the present, as misaki-rs 0.6 read it.
-            "read" => read(lexicon, tense(text, &spans, &lower, n).unwrap_or(false)),
+            "read" => read(lexicon, past(text, &spans, &lower, n)),
             "id" | "ids" if text[start..end].bytes().all(|b| b.is_ascii_lowercase()) => {
                 let id = english_words::initialism("ID", lexicon);
                 if lower[n] == "ids" {
@@ -251,11 +250,14 @@ fn base(word: &str) -> &str {
 }
 
 /// "to read", "can't read", "did she read", "let's read", "let them read",
-/// "does the app read".
+/// "does the app read", "does he or she read".
 fn plain_form(before: &[&str]) -> bool {
     let subject = match before {
         [.., verb, determiner, noun] if DETERMINERS.contains(determiner) => {
             *verb != "to" && PLAIN_FORM.contains(&base(verb)) && !PRONOUNS.contains(noun)
+        }
+        [.., verb, "he" | "she", "or", "he" | "she"] | [.., verb, "he" | "she", "he" | "she"] => {
+            PLAIN_FORM.contains(&base(verb))
         }
         _ => false,
     };
@@ -269,11 +271,15 @@ fn plain_form(before: &[&str]) -> bool {
         }
 }
 
-/// "has read", "is read", "I've read", "isn't read", "have you read".
+/// "has read", "is read", "I've read", "isn't read", "have you read"; not
+/// "all you have to do is read".
 fn after_have_or_be(before: &[&str]) -> bool {
     let (Some(word), verb) = nearest(before) else {
         return false;
     };
+    if matches!(word, "is" | "was") && matches!(verb, Some("do" | "does" | "did")) {
+        return false;
+    }
     let have_subject = verb.is_some_and(|verb| {
         SUBJECTS.contains(&word) && ["have", "has", "had"].contains(&base(verb))
     });
@@ -285,13 +291,13 @@ fn after_have_or_be(before: &[&str]) -> bool {
         || have_subject
 }
 
-/// The tense of the `n`th word, "read" (past or not), where a word near it
-/// leaves no doubt.
-fn tense(text: &str, spans: &[(usize, usize, usize)], lower: &[String], n: usize) -> Option<bool> {
+/// Whether the `n`th word, "read", is past: only where a word near it leaves
+/// no doubt; otherwise the present, as misaki-rs 0.6 read it.
+fn past(text: &str, spans: &[(usize, usize, usize)], lower: &[String], n: usize) -> bool {
     let (begin, end, sentence) = spans[n];
     // "read-only", "read-along"
     if text[end..].starts_with('-') {
-        return Some(false);
+        return false;
     }
     let words: Vec<usize> = (0..spans.len())
         .filter(|&k| spans[k].2 == sentence)
@@ -308,7 +314,7 @@ fn tense(text: &str, spans: &[(usize, usize, usize)], lower: &[String], n: usize
             lower[k].as_str(),
             "well" | "half" | "un" | "much" | "little"
         ) {
-            return Some(true);
+            return true;
         }
         earlier.pop();
     }
@@ -323,17 +329,31 @@ fn tense(text: &str, spans: &[(usize, usize, usize)], lower: &[String], n: usize
         || plain_form(&before)
         || nearest(&before).0 == Some("please")
     {
-        return Some(false);
+        return false;
     }
     // "she read": the present would be "reads".
     let he_or_she = matches!(nearest(&before).0, Some("he" | "she"));
-    if he_or_she
-        || after_have_or_be(&before)
+    // "have read access", "is read/write": the kind of access, no participle.
+    let after = next.map(|k| lower[k].as_str());
+    let then = next
+        .and_then(|k| words.iter().copied().find(|&j| j > k))
+        .map(|j| lower[j].as_str());
+    let comma = text[end..].trim_start().starts_with(',');
+    // "is read only.", not "are read only where".
+    let read_only = next.is_some_and(|k| {
+        lower[k] == "only" && {
+            let rest = text[spans[k].1..].trim_start();
+            rest.is_empty() || rest.starts_with(['.', ',', ';', ':', '!', '?', ')'])
+        }
+    });
+    let modifier = text[end..].starts_with('/')
+        || read_only
+        || matches!(after, Some("access" | "permission" | "permissions"))
+        || (comma && after == Some("write"))
+        || (matches!(after, Some("and" | "or")) && then == Some("write"));
+    he_or_she
+        || (!modifier && after_have_or_be(&before))
         || words.iter().any(|&k| says_past(text, spans, lower, k))
-    {
-        return Some(true);
-    }
-    None
 }
 
 /// The noun: "the read prompt", and "a good read." or "a failed read is
@@ -452,18 +472,20 @@ mod tests {
             .is_some_and(|p| p.replace(['ˈ', 'ˌ'], "").contains("ɹɛd"))
     }
 
-    /// The tense a word next to the first "read" in `text` gives it.
-    fn cue(text: &str) -> Option<bool> {
+    /// Whether the rule makes the first "read" in `text` past.
+    fn ruled_past(text: &str) -> bool {
         let spans = word_spans(text);
         let lower: Vec<String> = spans
             .iter()
             .map(|&(a, b, _)| text[a..b].to_ascii_lowercase())
             .collect();
-        let n = lower.iter().position(|w| w == "read")?;
-        tense(text, &spans, &lower, n)
+        lower
+            .iter()
+            .position(|w| w == "read")
+            .is_some_and(|n| past(text, &spans, &lower, n))
     }
 
-    /// The fixture's sentences: two reviews', narrative, news and email ones
+    /// The fixture's sentences: three reviews', narrative, news and email ones
     /// written for this, and unseen ones, with how many of each the voice
     /// reads right; a present is read as past only where a word says so.
     #[test]
@@ -473,6 +495,7 @@ mod tests {
             ("written", 21),
             ("unseen", 22),
             ("review2", 30),
+            ("review3", 13),
         ];
         let table = include_str!("fixtures/read-tense.tsv");
         for dialect in [Dialect::British, Dialect::American] {
@@ -486,7 +509,7 @@ mod tests {
                     let text = normalize(sentence);
                     let past = reads_past(&g2p, &prepared_english(&g2p, dialect, &text));
                     right += usize::from(past == (tense == "past"));
-                    if past && tense != "past" && cue(&text) != Some(true) {
+                    if past && tense != "past" && !ruled_past(&text) {
                         uncued.push(sentence);
                     }
                 }

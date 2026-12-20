@@ -146,3 +146,16 @@ review2	present	Unread messages: 4. Misread it? Proofread it. Re-read it.
 review2	present	Café owners read reviews obsessively, naïvely and often.
 review2	present	Ärzte read the chart.
 review2	present	I've misread the spec; let me re-read it.
+review3	present	Only admins have read access.
+review3	present	Who has read access?
+review3	present	Users have read permission.
+review3	present	The token has read and write scopes.
+review3	present	The mode is read/write.
+review3	present	The volume is read only.
+review3	present	Permissions are read, write and execute.
+review3	present	All you have to do is read the manual.
+review3	present	Does he or she read the logs?
+review3	past	She has read the access policy.
+review3	past	Who has read the manual?
+review3	past	Has he read and signed it?
+review3	past	The data is read, then written.
