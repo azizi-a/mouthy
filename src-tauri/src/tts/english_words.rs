@@ -526,20 +526,14 @@ fn plural(word: &str, lexicon: &Lexicon, letters_first: bool) -> Option<String> 
     Some(lexicon.append_s(&phonemes))
 }
 
-/// Endings misaki-rs's stem rules miss: "-ied" and "-ies" after a "y" word
-/// ("copied", "queries"), and a doubled consonant before "-ed" or "-ing"
-/// ("logged", "mapping").
+/// Endings misaki-rs's stem rules miss: "-ied" after a "y" word ("copied")
+/// and a doubled consonant before "-ed" ("grepped"). It reads "-ies" and a
+/// doubled consonant before "-ing" itself.
 fn inflected(word: &str, lexicon: &Lexicon) -> Option<String> {
     if let Some(stem) = word.strip_suffix("ied") {
         return Some(lexicon.append_ed(&known(&format!("{stem}y"), lexicon)?));
     }
-    if let Some(stem) = word.strip_suffix("ies") {
-        return Some(lexicon.append_s(&known(&format!("{stem}y"), lexicon)?));
-    }
-    let (stem, ing) = match word.strip_suffix("ed") {
-        Some(stem) => (stem, false),
-        None => (word.strip_suffix("ing")?, true),
-    };
+    let stem = word.strip_suffix("ed")?;
     let bytes = stem.as_bytes();
     let doubled = bytes.len() >= 3
         && bytes[bytes.len() - 1] == bytes[bytes.len() - 2]
@@ -547,12 +541,7 @@ fn inflected(word: &str, lexicon: &Lexicon) -> Option<String> {
     if !doubled {
         return None;
     }
-    let said = known(&stem[..stem.len() - 1], lexicon)?;
-    if ing {
-        lexicon.append_ing(&said)
-    } else {
-        Some(lexicon.append_ed(&said))
-    }
+    Some(lexicon.append_ed(&known(&stem[..stem.len() - 1], lexicon)?))
 }
 
 /// Letters said by name before a word: one vowel but "a" or "y" ("E book"),
@@ -969,6 +958,37 @@ mod tests {
             ] {
                 assert_eq!(read_unknown_words(text, lexicon, Names::Here), text);
             }
+        }
+    }
+
+    #[test]
+    fn endings_misaki_misses_read_from_their_stem() {
+        let [british, american] = lexicons();
+        assert_eq!(inflected("copied", british).as_deref(), Some("kˈɒpid"));
+        assert_eq!(inflected("grepped", american).as_deref(), Some("ɡɹˈɛpt"));
+        assert_eq!(inflected("queries", british), None);
+        assert_eq!(inflected("bed", british), None);
+        assert_eq!(
+            read_unknown_words("I grepped it", british, Names::Here),
+            "I [grepped](/ɡɹˈɛpt/) it"
+        );
+    }
+
+    #[test]
+    fn letters_joined_to_digits_or_symbols_are_spelled() {
+        let [british, _] = lexicons();
+        for (text, said) in [
+            ("utf8", "[utf](/jˌuːtˌiːˈɛf/)8"),
+            ("ssh2 keys", "[ssh](/ˌɛsˌɛsˈAʧ/)2 keys"),
+            ("img/src/lib", "[img](/ˌIˌɛmʤˈiː/)/[src](/ˌɛsˌɑːsˈiː/)/lib"),
+            // misaki-rs reads "file" and "sha", and a single letter.
+            ("file2 x2 sha256", "file2 x2 sha256"),
+        ] {
+            assert_eq!(
+                read_unknown_words(text, british, Names::Here),
+                said,
+                "{text}"
+            );
         }
     }
 
