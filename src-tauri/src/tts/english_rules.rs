@@ -71,20 +71,25 @@ const SAID: &[(&str, &str, &str)] = &[
 
 /// `text` with a hyphen between a letter or digit and a digit read as a
 /// space, after `expand_numbers` has read ranges as "to": misaki-rs would say
-/// "minus" in "GPT-4" and "UTF-8", and run "2026-11-17" together.
+/// "minus" in "GPT-4" and "UTF-8", and run "2026-11-17" together. Not after
+/// one letter, which it reads by name ("F-16"), where "A 1" would be "a".
 pub(super) fn hyphens(text: &str) -> String {
     let chars: Vec<char> = text.chars().collect();
     chars
         .iter()
         .enumerate()
         .map(|(i, &c)| {
-            let joins = i > 0
-                && chars[i - 1].is_ascii_alphanumeric()
-                && chars.get(i + 1).is_some_and(char::is_ascii_digit);
-            if c == '-' && joins {
-                ' '
-            } else {
-                c
+            if c != '-' || !chars.get(i + 1).is_some_and(char::is_ascii_digit) {
+                return c;
+            }
+            let before = chars[..i]
+                .iter()
+                .rev()
+                .take_while(|c| c.is_ascii_alphanumeric());
+            match before.count() {
+                0 => c,
+                1 if chars[i - 1].is_ascii_alphabetic() => c,
+                _ => ' ',
             }
         })
         .collect()
@@ -282,7 +287,8 @@ fn word_spans(text: &str) -> Vec<(usize, usize, usize)> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::tts::local::{english_g2p, Dialect};
+    use crate::tts::local::{english_g2p, prepared_english, Dialect};
+    use crate::tts::text::normalize;
 
     fn said(text: &str) -> String {
         words(text, &english_g2p(Dialect::British).lexicon)
@@ -343,16 +349,23 @@ mod tests {
         }
     }
 
+    /// Through the whole reading: `expand_numbers` has made ranges "to" and
+    /// a lone minus "minus", so the rule meets codes ("GPT-4", "UTF-8",
+    /// "Kokoro-82M"), dates and phone numbers.
     #[test]
     fn hyphens_before_a_number_are_no_minus() {
-        assert_eq!(
-            hyphens("2026-11-17, 020-7946-0958, GPT-4, utf-8, Kokoro-82M"),
-            "2026 11 17, 020 7946 0958, GPT 4, utf 8, Kokoro 82M"
-        );
-        assert_eq!(
-            hyphens("-40, x-ray, 3 - 4, re-run"),
-            "-40, x-ray, 3 - 4, re-run"
-        );
+        let g2p = english_g2p(Dialect::British);
+        let reading = |text: &str| prepared_english(&g2p, Dialect::British, &normalize(text));
+        let read = |text: &str| g2p.g2p(&reading(text)).unwrap().0;
+        for code in ["GPT-4", "GPT-4o", "UTF-8", "SHA-256", "Kokoro-82M"] {
+            assert!(!read(code).contains("mˈInəs"), "{code}: {}", read(code));
+        }
+        assert_eq!(reading("2026-11-17"), "2026 11 17");
+        assert_eq!(reading("020-7946-0958"), "020 7946 0958");
+        assert_eq!(reading("pages 10-12"), "pages 10 to 12");
+        assert_eq!(reading("-40 x-ray, re-run"), "minus 40 x-ray, re-run");
+        assert_eq!(read("A-1"), "ˈA wˈʌn");
+        assert_eq!(read("F-16"), "ˈɛf sˌɪkstˈiːn");
     }
 
     #[test]
