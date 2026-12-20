@@ -1506,6 +1506,29 @@ mod tests {
     }
 
     #[test]
+    fn the_fallback_spells_only_plain_words() {
+        let spellings = Arc::new(OnceLock::new());
+        let spell = Spell(spellings.clone());
+        let _ = spellings.set(espeak::Spellings::of(&G2P::new(Language::EnglishGB)));
+        for word in ["sha256", "foo-bar", "$%", "naïve"] {
+            assert!(
+                matches!(spell.phonemize(word), Err(FallbackError::NoPhonemes { .. })),
+                "{word}"
+            );
+        }
+        assert_eq!(spell.phonemize("zxq").unwrap(), "zˈiː ˈɛks kjˈuː");
+        let long = "zxq".repeat(20);
+        assert!(spell.phonemize(&long).is_ok());
+        let g2p = english_g2p(Dialect::British);
+        let read = read(
+            &g2p,
+            VoiceLanguage::BritishEnglish,
+            &format!("a {long} word"),
+        );
+        assert!(!read.contains('❓') && read.len() > 60, "{read}");
+    }
+
+    #[test]
     fn capitals_read_as_their_lowercase_words() {
         let unstressed = |p: String| p.replace(['ˈ', 'ˌ'], "");
         for dialect in [Dialect::British, Dialect::American] {

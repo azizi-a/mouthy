@@ -187,6 +187,9 @@ impl Fallback for Espeak {
             // read, and an answer would replace them all.
             return Err(FallbackError::NoPhonemes { word: word.into() });
         }
+        if word.len() > LONGEST_WORD {
+            return Ok(self.spell(word));
+        }
         if let Some(cached) = self.lock_cache().get(word) {
             return Ok(cached.clone());
         }
@@ -233,7 +236,7 @@ impl Espeak {
 /// ASCII letters and apostrophes only: espeak-ng's English voices read other
 /// scripts as the names of their letters.
 pub(super) fn is_plain_word(word: &str) -> bool {
-    word.len() <= LONGEST_WORD && word.chars().all(|c| c.is_ascii_alphabetic() || c == '\'')
+    word.chars().all(|c| c.is_ascii_alphabetic() || c == '\'')
 }
 
 /// What misaki-rs says without a fallback: each character read alone, joined
@@ -982,15 +985,21 @@ mod tests {
         for word in ["Kubernetes", "O'Neill", "npm", "'tis"] {
             assert!(is_plain_word(word), "{word}");
         }
-        for word in [
-            "日本",
-            "Ελλάδα",
-            "-rf",
-            "a b",
-            &"a".repeat(LONGEST_WORD + 1),
-        ] {
+        for word in ["日本", "Ελλάδα", "-rf", "a b"] {
             assert!(!is_plain_word(word), "{word}");
         }
+    }
+
+    #[test]
+    fn a_word_too_long_to_send_is_spelled() {
+        let long = "zxq".repeat(20);
+        let (expected, _) = spelling_g2p(Dialect::British).g2p(&long).unwrap();
+        let timeout = Duration::from_secs(30);
+        // Never exits, so a call would take the whole timeout.
+        let g2p = g2p_with_timeout(Dialect::British, PathBuf::from("/usr/bin/yes"), timeout);
+        let started = Instant::now();
+        assert_eq!(g2p.g2p(&long).unwrap().0, expected);
+        assert!(!expected.contains('❓') && started.elapsed() < timeout / 2);
     }
 
     #[cfg(unix)]
