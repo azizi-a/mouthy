@@ -6,7 +6,7 @@ All notable changes to this project are documented here. The format follows [Kee
 
 ### Changed
 
-- English voices say a word by what it means in the sentence: "I read it yesterday" and "voices read aloud", "the live stream" and "where I live", "close the door" and "close by", and likewise use, present, record, object, wind, tear, wound and dove.
+- English voices say a word by what it means in the sentence: "read" as "red" in "she read it" and "I read it yesterday" and as "reed" where nothing says past, "the live stream" and "where I live", "close the door" and "close by", and likewise use, present, record, object, wind, tear, wound and dove.
 - English sounds closer to the readings Kokoro was trained on: American voices say the r in words such as first, word and server, and British voices drop it at the end of words such as after and error and say path, last and one as British speakers do.
 - A year in a date is read as a year ("twenty twenty-six").
 - The English voice preview says "This is how I sound reading your text aloud".
