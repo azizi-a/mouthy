@@ -1982,7 +1982,7 @@ mod tests {
         assert_eq!(tagged("きょうはOKです。"), "kʲoː βa ˌOkˈA desɨ.");
         assert_eq!(
             tagged("私はiPhone 15を使う。"),
-            "βataɕi βa ˈI fˈOn fˈɪftin o ʦɨkaɯ."
+            "βataɕi βa ˈI fˈOn fˌɪftˈin o ʦɨkaɯ."
         );
     }
 
