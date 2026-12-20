@@ -1,6 +1,6 @@
 //! English the local voice reads better by rule than by misaki-rs's lexicon:
-//! "read" in the tense a word near it shows, since misaki-rs's tagger reads
-//! most "read" after a plural as "red" ("voices read each sentence"); lowercase
+//! "read" in the tense a word next to it makes certain ("to read", "has
+//! read", "read-only"), the rest left to misaki-rs's tagger; lowercase
 //! "id" as letters; a few words said Mouthy's way, and those the supplement
 //! reads only whole; and hyphens that are no minus sign.
 
@@ -30,56 +30,10 @@ const SKIPPED: &[&str] = &[
     "seldom",
     "now",
 ];
-/// Verbs that set a sentence in the present or the past.
-const PRESENT_VERBS: &[&str] = &["is", "are", "am", "does", "has", "says"];
-const PAST_VERBS: &[&str] = &[
-    "was", "were", "did", "had", "said", "went", "came", "got", "took", "saw", "knew", "thought",
-    "found", "gave", "told", "became", "felt", "began", "wrote", "left",
-];
-/// Subjects whose present would be "reads".
-const SINGULAR: &[&str] = &[
-    "he",
-    "she",
-    "it",
-    "everyone",
-    "everybody",
-    "someone",
-    "somebody",
-    "anyone",
-    "anybody",
-    "nobody",
-];
-/// Words before a noun that make it one thing or person ("the king read").
+/// Words that open a noun phrase: "the read prompt", "does the app read".
 const DETERMINERS: &[&str] = &[
     "the", "a", "an", "this", "that", "my", "your", "his", "her", "its", "our", "their", "each",
     "every", "another",
-];
-/// Words that are no noun of their own.
-const NOT_NOUNS: &[&str] = &[
-    "i", "you", "we", "they", "me", "him", "us", "them", "who", "whom", "whose", "which", "what",
-    "where", "when", "how", "why", "there", "here", "and", "or", "but", "so", "if", "than", "as",
-    "because", "while", "until", "unless", "though", "although", "whether", "of", "in", "on", "at",
-    "for", "with", "by", "from", "about", "into", "onto", "over", "under", "through", "after",
-    "before", "during", "without", "within", "these", "those", "no", "any", "some", "all", "both",
-    "many", "most", "few", "several", "more", "less", "much", "please", "now", "first", "together",
-    "again", "too", "even", "out", "up", "down",
-];
-/// Plurals that do not end in "s".
-const PLURALS: &[&str] = &["people", "children", "men", "women", "police", "staff"];
-/// Words that make a sentence about what is done again and again.
-const HABITUAL: &[&str] = &[
-    "always",
-    "usually",
-    "often",
-    "sometimes",
-    "regularly",
-    "daily",
-    "normally",
-    "generally",
-    "typically",
-];
-const TIMES: &[&str] = &[
-    "day", "morning", "night", "evening", "week", "weekend", "month", "year", "time",
 ];
 const HAVE_OR_BE: &[&str] = &[
     "have", "has", "had", "having", "be", "am", "is", "are", "was", "were", "been", "being",
@@ -288,15 +242,23 @@ fn base(word: &str) -> &str {
     }
 }
 
-/// "to read", "can't read", "did she read", "let's read", "let them read".
+/// "to read", "can't read", "did she read", "let's read", "let them read",
+/// "does the app read".
 fn plain_form(before: &[&str]) -> bool {
-    match nearest(before) {
-        (Some(word), _) if PLAIN_FORM.contains(&base(word)) => true,
-        (Some(pronoun), Some(verb)) => {
-            PRONOUNS.contains(&pronoun) && PLAIN_FORM.contains(&base(verb))
+    let subject = match before {
+        [.., verb, determiner, noun] if DETERMINERS.contains(determiner) => {
+            *verb != "to" && PLAIN_FORM.contains(&base(verb)) && !PRONOUNS.contains(noun)
         }
         _ => false,
-    }
+    };
+    subject
+        || match nearest(before) {
+            (Some(word), _) if PLAIN_FORM.contains(&base(word)) => true,
+            (Some(pronoun), Some(verb)) => {
+                PRONOUNS.contains(&pronoun) && PLAIN_FORM.contains(&base(verb))
+            }
+            _ => false,
+        }
 }
 
 /// "has read", "is read", "I've read", "isn't read", "have you read".
@@ -316,7 +278,7 @@ fn after_have_or_be(before: &[&str]) -> bool {
 }
 
 /// The tense of the `n`th word, "read" (past or not), where a word near it
-/// tells; misaki-rs's tagger decides the rest.
+/// leaves no doubt; misaki-rs's tagger decides the rest.
 fn tense(text: &str, spans: &[(usize, usize, usize)], lower: &[String], n: usize) -> Option<bool> {
     let (begin, end, sentence) = spans[n];
     // "read-only", "read-along"
@@ -345,149 +307,42 @@ fn tense(text: &str, spans: &[(usize, usize, usize)], lower: &[String], n: usize
     let first = prefix.map_or(begin, |k| spans[k].0);
     let before: Vec<&str> = earlier.iter().map(|&k| lower[k].as_str()).collect();
     let next = words.iter().copied().find(|&k| k > n);
-    let by = next.is_some_and(|k| lower[k] == "by");
-    // An order: "Read the notes.", "_Read more_", "first: read it", "\"read me\"".
-    let order = !by
-        && (before.is_empty()
-            || text[first..].starts_with(char::is_uppercase)
-            || text[..first]
-                .trim_end()
-                .ends_with([',', ':', ';', '(', '"', '“']));
-    // The noun: "a failed read is logged", "a good read."
-    let closes = text[end..].trim_start().is_empty()
-        || text[end..].trim_start().starts_with(['.', '!', '?']);
-    let noun = next.is_some_and(|k| {
-        text[end..spans[k].0].trim().is_empty()
-            && matches!(
-                lower[k].as_str(),
-                "is" | "was" | "will" | "can" | "should" | "must"
-            )
-    }) || (closes
-        && earlier
-            .iter()
-            .rev()
-            .take(2)
-            .any(|&k| matches!(lower[k].as_str(), "a" | "an")));
+    // An order: "Read the notes.", "_Read more_"; "Read by millions" is not one.
+    let order = next.is_none_or(|k| lower[k] != "by")
+        && (before.is_empty() || text[first..].starts_with(char::is_uppercase));
     if order
-        || noun
+        || noun(text, spans, lower, &before, n)
         || plain_form(&before)
-        || causative(text, spans, lower, &earlier)
         || nearest(&before).0 == Some("please")
     {
         return Some(false);
     }
-    // The words before "read", past the adverbs.
-    let subject: Vec<usize> = earlier
-        .iter()
-        .copied()
-        .filter(|&k| !SKIPPED.contains(&lower[k].as_str()) && !is_adverb(&lower[k]))
-        .collect();
-    if after_have_or_be(&before) || singular(text, spans, lower, &subject) {
+    if after_have_or_be(&before) || words.iter().any(|&k| says_past(text, spans, lower, k)) {
         return Some(true);
     }
-    let habitual = words.iter().any(|&k| {
-        HABITUAL.contains(&lower[k].as_str())
-            || (matches!(lower[k].as_str(), "every" | "each")
-                && lower
-                    .get(k + 1)
-                    .is_some_and(|t| TIMES.contains(&t.as_str())))
-    });
-    if habitual {
-        return Some(false);
-    }
-    if words.iter().any(|&k| says_past(text, spans, lower, k)) {
-        return Some(true);
-    }
-    if bare_plural(lower, &subject) {
-        return Some(false);
-    }
-    // The tense of the sentence's other verbs, when they agree.
-    let others = || words.iter().copied().filter(|&k| k != n);
-    let present = others().any(|k| PRESENT_VERBS.contains(&lower[k].as_str()));
-    let past = others().any(|k| {
-        PAST_VERBS.contains(&lower[k].as_str())
-            || (lower[k].ends_with("ed")
-                && k > 0
-                && matches!(
-                    lower[k - 1].as_str(),
-                    "i" | "we" | "they" | "you" | "he" | "she" | "and"
-                ))
-    });
-    (present != past).then_some(past)
+    None
 }
 
-/// "have Mouthy read", "let Tom read": a name or object after a verb that
-/// takes the plain form.
-fn causative(
+/// The noun: "the read prompt", and "a good read." or "a failed read is
+/// logged" (a verb would have an object).
+fn noun(
     text: &str,
     spans: &[(usize, usize, usize)],
     lower: &[String],
-    earlier: &[usize],
+    before: &[&str],
+    n: usize,
 ) -> bool {
-    let [.., verb, object] = earlier else {
-        return false;
-    };
-    let name = text[spans[*object].0..].starts_with(char::is_uppercase)
-        && !matches!(lower[*object].as_str(), "i");
-    let object_pronoun = matches!(
-        lower[*object].as_str(),
-        "him" | "her" | "them" | "me" | "us"
-    );
-    let first = earlier.len() == 2;
-    let verb = lower[*verb].as_str();
-    (name || object_pronoun)
-        && (PLAIN_FORM.contains(&verb) || (!first && matches!(verb, "have" | "has" | "had")))
-}
-
-/// "quickly", "widely": a word ending in "ly" is taken for an adverb.
-fn is_adverb(word: &str) -> bool {
-    word.len() > 4 && word.ends_with("ly")
-}
-
-/// "he read", "the king read", "Tom read", "everyone read": a present would be "reads".
-fn singular(
-    text: &str,
-    spans: &[(usize, usize, usize)],
-    lower: &[String],
-    subject: &[usize],
-) -> bool {
-    let Some((&w, rest)) = subject.split_last() else {
-        return false;
-    };
-    let word = lower[w].as_str();
-    if SINGULAR.contains(&word) {
-        return true;
+    let end = spans[n].1;
+    let rest = text[end..].trim_start();
+    let closes = rest.is_empty() || rest.starts_with(['.', '!', '?']);
+    let copula = lower.get(n + 1).is_some_and(|w| {
+        matches!(w.as_str(), "is" | "was") && text[end..spans[n + 1].0].trim().is_empty()
+    });
+    match before {
+        [.., word] if DETERMINERS.contains(word) && !matches!(*word, "that" | "her") => true,
+        [.., "a" | "an", word] => (closes || copula) && !PRONOUNS.contains(word),
+        _ => false,
     }
-    let plural = PLURALS.contains(&word) || (word.ends_with('s') && !word.ends_with("ss"));
-    if plural
-        || NOT_NOUNS.contains(&word)
-        || DETERMINERS.contains(&word)
-        || HAVE_OR_BE.contains(&base(word))
-        || PLAIN_FORM.contains(&base(word))
-    {
-        return false;
-    }
-    let determined = rest
-        .iter()
-        .rev()
-        .take(2)
-        .any(|&k| DETERMINERS.contains(&lower[k].as_str()));
-    determined || text[spans[w].0..].starts_with(|c: char| c.is_uppercase())
-}
-
-/// "Voices read", "most people read", "kids who read": a plural with no
-/// determiner speaks of things in general.
-fn bare_plural(lower: &[String], subject: &[usize]) -> bool {
-    let mut words = subject.iter().rev().map(|&k| lower[k].as_str());
-    let mut word = words.next();
-    if matches!(word, Some("who" | "that")) {
-        word = words.next();
-    }
-    let Some(word) = word else {
-        return false;
-    };
-    let plural = PLURALS.contains(&word) || (word.ends_with('s') && !word.ends_with("ss"));
-    plural && !NOT_NOUNS.contains(&word) && words.next().is_none_or(|w| !DETERMINERS.contains(&w))
 }
 
 /// Whether the `k`th word is a time in the past: "yesterday", "last week",
@@ -548,8 +403,7 @@ mod tests {
     }
 
     #[test]
-    fn read_is_present_unless_have_be_or_the_past_says_otherwise() {
-        assert_eq!(said("Voices read it."), "Voices [read](/ɹˈiːd/) it.");
+    fn read_changes_only_where_a_word_next_to_it_is_sure() {
         assert_eq!(
             said("It has already been read."),
             "It has already been [read](/ɹˈɛd/)."
@@ -558,25 +412,28 @@ mod tests {
             said("They haven't read it. I've read it."),
             "They haven't [read](/ɹˈɛd/) it. I've [read](/ɹˈɛd/) it."
         );
-        // No word near the second tells, so misaki-rs's tagger decides.
-        assert_eq!(
-            said("I read it yesterday. You read too fast."),
-            "I [read](/ɹˈɛd/) it yesterday. You read too fast."
-        );
         assert_eq!(
             said("She read it. Did she read it?"),
-            "She [read](/ɹˈɛd/) it. Did she [read](/ɹˈiːd/) it?"
+            "She read it. Did she [read](/ɹˈiːd/) it?"
         );
         assert_eq!(said("The read-only file"), "The [read](/ɹˈiːd/)-only file");
         assert_eq!(said("[read](/x/) it"), "[read](/x/) it");
+        // Nothing next to these is sure, so misaki-rs's tagger decides.
+        for text in [
+            "Voices read each sentence.",
+            "The detective read the note.",
+            "The book she read was long.",
+            "I read the docs, and the answer is no.",
+            "People in London read the Metro every morning.",
+            "If you are upgrading, first read the notes.",
+        ] {
+            assert_eq!(said(text), text);
+        }
     }
 
-    /// Whether the session reads the first "read" in `sentence` as past.
-    fn reads_past(g2p: &misaki_rs::G2P, dialect: Dialect, sentence: &str) -> bool {
-        let tokens = g2p
-            .g2p(&prepared_english(g2p, dialect, &normalize(sentence)))
-            .unwrap()
-            .1;
+    /// Whether `g2p` reads the first "read" in `text` as past.
+    fn reads_past(g2p: &misaki_rs::G2P, text: &str) -> bool {
+        let tokens = g2p.g2p(text).unwrap().1;
         tokens
             .iter()
             .find(|t| t.text.to_ascii_lowercase().split('-').any(|p| p == "read"))
@@ -584,38 +441,43 @@ mod tests {
             .is_some_and(|p| p.replace(['ˈ', 'ˌ'], "").contains("ɹɛd"))
     }
 
-    /// The fixture's sentences: a review's, narrative, news and email ones
-    /// written for this, and unseen ones the rule was not tuned on, with how
-    /// many of each the voice reads right (plain misaki-rs 0.12: 22, 25, 29).
+    /// The fixture's sentences: two reviews', narrative, news and email ones
+    /// written for this, and unseen ones, with how many of each the voice
+    /// reads right. Wherever plain misaki-rs 0.12 is right, so is the rule.
     #[test]
-    fn read_is_right_in_most_sentences() {
-        const RIGHT: &[(&str, usize)] = &[("review", 29), ("written", 31), ("unseen", 35)];
+    fn read_is_right_where_plain_misaki_is() {
+        const RIGHT: &[(&str, usize)] = &[
+            ("review", 22),
+            ("written", 26),
+            ("unseen", 29),
+            ("review2", 37),
+        ];
         let table = include_str!("fixtures/read-tense.tsv");
         for dialect in [Dialect::British, Dialect::American] {
             let g2p = english_g2p(dialect);
-            let mut wrong = Vec::new();
+            let plain = misaki_rs::G2P::new(dialect.language());
             for (set, floor) in RIGHT {
-                let mut right = 0;
+                let (mut right, mut harmed) = (0, Vec::new());
                 for line in table.lines().filter(|l| l.starts_with(&format!("{set}\t"))) {
                     let [_, tense, sentence] = line.splitn(3, '\t').collect::<Vec<_>>()[..] else {
                         panic!("{line}");
                     };
-                    if reads_past(&g2p, dialect, sentence) == (tense == "past") {
-                        right += 1;
-                    } else {
-                        wrong.push(format!("{set}: {sentence}"));
+                    let text = normalize(sentence);
+                    let past = tense == "past";
+                    let ours = reads_past(&g2p, &prepared_english(&g2p, dialect, &text)) == past;
+                    right += usize::from(ours);
+                    if !ours && reads_past(&plain, &text) == past {
+                        harmed.push(sentence);
                     }
                 }
-                assert!(
-                    right >= *floor,
-                    "{dialect:?} {set}: {right}, wrong: {wrong:#?}"
-                );
+                assert!(harmed.is_empty(), "{dialect:?} {set}: {harmed:#?}");
+                assert!(right >= *floor, "{dialect:?} {set}: {right}");
             }
         }
     }
 
     #[test]
-    fn read_is_plain_after_a_modal_and_past_only_after_a_time() {
+    fn read_is_plain_after_a_modal_and_past_after_have_be_or_a_time() {
         let reed = |text: &str| said(text).contains("](/ɹˈiːd/)");
         let red = |text: &str| said(text).contains("](/ɹˈɛd/)");
         for text in [
@@ -623,11 +485,12 @@ mod tests {
             "Did you read it yesterday?",
             "Didn't he read it last week?",
             "I wanted to read it yesterday.",
+            "Does the app read PDF files?",
             "Read the last line.",
-            "Read the earlier chapters.",
-            "If you are upgrading from an earlier release, first read the notes.",
+            "Please read the notes from last year.",
             "Press it to read the text you last copied.",
             "It's a good read.",
+            "Disable the read prompt.",
         ] {
             assert!(reed(text), "{text}: {}", said(text));
         }
@@ -641,6 +504,7 @@ mod tests {
             "I read it earlier today.",
             "It's read every day.",
             "Commands are then read from the file.",
+            "She is a well-read woman.",
         ] {
             assert!(red(text), "{text}: {}", said(text));
         }

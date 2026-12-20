@@ -14,7 +14,7 @@ bm_lewis	true	ɪnstˈɔːl nˈQd dˈɒt ʤˌAˈɛs and ɡˈɪt hˈʌb dˈɛsktɒ
 bm_lewis	true	(tə dˈuː: fˈɪks ði ˌApˌiːˈI bɪfˈɔː ɹɪlˈiːs)
 bm_lewis	true	pɹˈIsɪz ɹˈQz ɪn ðə jˌuːˈɛs. ˈanəlɪsts ɪkspˈɛkt mˈɔː.
 bm_lewis	true	ði ˌIdˈiːz and jˌuːˌɑːˈɛlz ɑː lˈɪstɪd bɪlˈQ.
-bm_lewis	true	jˌuː ʃˌʊd hˈɪə: ˌIdˈiː, ˌApˌiːˈI, jˌuːˌɑːˈɛl, jˌuːˈɛs and ˌIdˈiːz spˈɛld lˈɛtə bI lˈɛtə; ɹˈiːd mˌiː az “ɹˈiːd mˌiː”; mˈak ˌQˈɛs az “mˈak ˈQ ˈɛs” and IQˈɛs az “ˈI ˈQ ˈɛs”; ʤˈAsᵊn az “ʤˈAsᵊn” and jˈam ˌɛl az “jˈam ˌɛl”; nˈasə az wˈʌn wˈɜːd; nˈQd dˈɒt ʤˌAˈɛs az “nˈQd dˈɒt ʤˈA ˈɛs” and ɡˈɪt hˈʌb az “ɡˈɪt hˈʌb”.
+bm_lewis	true	jˌuː ʃˌʊd hˈɪə: ˌIdˈiː, ˌApˌiːˈI, jˌuːˌɑːˈɛl, jˌuːˈɛs and ˌIdˈiːz spˈɛld lˈɛtə bI lˈɛtə; ɹˈiːd mˌiː az “ɹˈɛd mˌiː”; mˈak ˌQˈɛs az “mˈak ˈQ ˈɛs” and IQˈɛs az “ˈI ˈQ ˈɛs”; ʤˈAsᵊn az “ʤˈAsᵊn” and jˈam ˌɛl az “jˈam ˌɛl”; nˈasə az wˈʌn wˈɜːd; nˈQd dˈɒt ʤˌAˈɛs az “nˈQd dˈɒt ʤˈA ˈɛs” and ɡˈɪt hˈʌb az “ɡˈɪt hˈʌb”.
 bm_lewis	true	ɪn ðə bɹˈakɪtɪd lˈIn ˈɛvəɹi wˈɜːd ɪz spˈQkᵊn, nˈʌn dɹˈɒpt bɪfˈɔː “ˌApˌiːˈI”.
 bm_lewis	true	ðə lˈIn əbˈWt pɹˈIsɪz ɪz tˈuː sˈɛntᵊnsɪz, wɪð ɐ fˈʊl stˈɒp ˈɑːftə ðə jˌuːˈɛs lˈɛtəz.
 bm_lewis	true	pˈɑːt tˈuː: ɹˈapt tˈɛkst
@@ -25,7 +25,7 @@ bm_lewis	true	ɡˈɛtɪŋ stˈɑːtɪd wɪð mˈWθi
 bm_lewis	true	ʧˈuːzɪŋ ɐ vˈYs fɔː ɹˈiːdɪŋ
 bm_lewis	true	ɹˈiːdɪŋ ɐ sɪlˈɛkʃᵊn əlˈWd
 bm_lewis	true	ˈalɪs: dˈɪd ðə njˈuː bˈɪld fˈɪks ðə pˈɔːzɪz
-bm_lewis	true	bˈɒb: jˈɛs, ɹˈapt lˈInz ɹˈiːd az wˈʌn sˈɛntᵊns nˈW
+bm_lewis	true	bˈɒb: jˈɛs, ɹˈapt lˈInz ɹˈɛd az wˈʌn sˈɛntᵊns nˈW
 bm_lewis	true	ˈalɪs: ɡɹˈAt, ˌI wɪl tɹˈI ɪt ˈɑːftə lˈʌnʧ
 bm_lewis	true	vˈYs nˈAm ˈaksᵊnt ɹˈiːdɪŋ spˈiːd
 bm_lewis	true	ˈalY əmˈɛɹɪkᵊn nˈɔːmᵊl
@@ -74,7 +74,7 @@ bm_lewis	true	tˈuːlz, ˌiːʤˈiː hˈaməz,
 bm_lewis	true	ˌIˈiː ðə hˈɛvi wˈʌnz, at sˈɛvᵊn ˌAˈɛm ɔː fˈIv pˌiːˈɛm.
 bm_lewis	true	ði ˌApˌiːˈI, jˌuːˌɑːˈɛl and ˌAʧtˌiːtˌiːpˈiː spˈɛks ɑː ˌɒn ɡˈɪt hˈʌb.
 bm_lewis	true	ˌIdˈiːz, jˌuːˌɑːˈɛlz and pˌiːdˌiːˈɛfs: ðə jˌuːˈɛs and ðə jˌuːkˈA əɡɹˈiː.
-bm_lewis	true	mˈak ˌQˈɛs, IQˈɛs, ˌAʧtˌiːˌɛmˈɛl pˈɑːzə and kˈamᵊl kˈAs nˈAmz ɹˈiːd az wˈɜːdz.
+bm_lewis	true	mˈak ˌQˈɛs, IQˈɛs, ˌAʧtˌiːˌɛmˈɛl pˈɑːzə and kˈamᵊl kˈAs nˈAmz ɹˈɛd az wˈɜːdz.
 bm_lewis	true	nˈQd dˈɒt ʤˌAˈɛs, ɹˈiːd mˌiː dˈɒt ˌɛmdˈiː and ˈɔːt dˈɒt pˈIk dˈɒt ˈIQ ɑː nˈAmz, nˌɒt sˈɛntᵊnsɪz.
 bm_lewis	true	ˌɪt kˈɒsts θɹˈiː pˈYnt tˈuː bˈɪljən dˈɒləz, fˈɔːtifˌIv pˈWndz ɔː tˈɛn jˈʊəɹQz and fˈɪfti sˈɛnts ˈiːʧ.
 bm_lewis	true	vˈɜːʃᵊn tˈuː pˈYnt zˈɪəɹQ pˈYnt wˈʌn fˈɪkst θˈɜːti sˈɛvᵊn bˈʌɡz ˌɒn wˈʌn ˈApɹɪl twˈɛnti twˈɛntisˌɛvᵊn.
@@ -111,7 +111,7 @@ af_alloy	true	ɪnstˈɔl nˈOd dˈɑt ʤˌAˈɛs ænd ɡˈɪt hˈʌb dˈɛsktˌ�
 af_alloy	true	(tə dˈu: fˈɪks ði ˌApˌiˈI bəfˈɔɹ ɹəlˈis)
 af_alloy	true	pɹˈIsᵻz ɹˈOz ɪn ðə jˌuˈɛs. ˈænələsts ɪkspˈɛkt mˈɔɹ.
 af_alloy	true	ði ˌIdˈiz ænd jˌuˌɑɹˈɛlz ɑɹ lˈɪstᵻd bəlˈO.
-af_alloy	true	jˌu ʃˌʊd hˈɪɹ: ˌIdˈi, ˌApˌiˈI, jˌuˌɑɹˈɛl, jˌuˈɛs ænd ˌIdˈiz spˈɛld lˈɛTəɹ bI lˈɛTəɹ; ɹˈid mˌi æz “ɹˈid mˌi”; mˈæk ˌOˈɛs æz “mˈæk ˈO ˈɛs” ænd ˌIOˈɛs æz “ˈI ˈO ˈɛs”; ʤˈAsᵊn æz “ʤˈAsᵊn” ænd jˈæm ˌɛl æz “jˈæm ˌɛl”; nˈæsə æz wˈʌn wˈɜɹd; nˈOd dˈɑt ʤˌAˈɛs æz “nˈOd dˈɑt ʤˈA ˈɛs” ænd ɡˈɪt hˈʌb æz “ɡˈɪt hˈʌb”.
+af_alloy	true	jˌu ʃˌʊd hˈɪɹ: ˌIdˈi, ˌApˌiˈI, jˌuˌɑɹˈɛl, jˌuˈɛs ænd ˌIdˈiz spˈɛld lˈɛTəɹ bI lˈɛTəɹ; ɹˈid mˌi æz “ɹˈɛd mˌi”; mˈæk ˌOˈɛs æz “mˈæk ˈO ˈɛs” ænd ˌIOˈɛs æz “ˈI ˈO ˈɛs”; ʤˈAsᵊn æz “ʤˈAsᵊn” ænd jˈæm ˌɛl æz “jˈæm ˌɛl”; nˈæsə æz wˈʌn wˈɜɹd; nˈOd dˈɑt ʤˌAˈɛs æz “nˈOd dˈɑt ʤˈA ˈɛs” ænd ɡˈɪt hˈʌb æz “ɡˈɪt hˈʌb”.
 af_alloy	true	ɪn ðə bɹˈækəTᵻd lˈIn ˈɛvəɹi wˈɜɹd ɪz spˈOkən, nˈʌn dɹˈɑpt bəfˈɔɹ “ˌApˌiˈI”.
 af_alloy	true	ðə lˈIn əbˈWt pɹˈIsᵻz ɪz tˈu sˈɛntᵊnsᵻz, wɪð ɐ fˈʊl stˈɑp ˈæftəɹ ðə jˌuˈɛs lˈɛTəɹz.
 af_alloy	true	pˈɑɹt tˈu: ɹˈæpt tˈɛkst
@@ -122,7 +122,7 @@ af_alloy	true	ɡˈɛTɪŋ stˈɑɹTᵻd wɪð mˈWθi
 af_alloy	true	ʧˈuzɪŋ ɐ vˈYs fɔɹ ɹˈidɪŋ
 af_alloy	true	ɹˈidɪŋ ɐ səlˈɛkʃən əlˈWd
 af_alloy	true	ˈælɪs: dˈɪd ðə nˈu bˈɪld fˈɪks ðə pˈɔzᵻz
-af_alloy	true	bˈɑb: jˈɛs, ɹˈæpt lˈInz ɹˈid æz wˈʌn sˈɛntᵊns nˈW
+af_alloy	true	bˈɑb: jˈɛs, ɹˈæpt lˈInz ɹˈɛd æz wˈʌn sˈɛntᵊns nˈW
 af_alloy	true	ˈælɪs: ɡɹˈAt, ˌI wɪl tɹˈI ɪt ˈæftəɹ lˈʌnʧ
 af_alloy	true	vˈYs nˈAm ˈæksˌɛnt ɹˈidɪŋ spˈid
 af_alloy	true	ˈælˌY əmˈɛɹəkᵊn nˈɔɹmᵊl
@@ -171,7 +171,7 @@ af_alloy	true	tˈulz, ˌiʤˈi hˈæməɹz,
 af_alloy	true	ˌIˈi ðə hˈɛvi wˈʌnz, æt sˈɛvən ˌAˈɛm ɔɹ fˈIv pˌiˈɛm.
 af_alloy	true	ði ˌApˌiˈI, jˌuˌɑɹˈɛl ænd ˌAʧtˌitˌipˈi spˈɛks ɑɹ ˌɔn ɡˈɪt hˈʌb.
 af_alloy	true	ˌIdˈiz, jˌuˌɑɹˈɛlz ænd pˌidˌiˈɛfs: ðə jˌuˈɛs ænd ðə jˌukˈA əɡɹˈi.
-af_alloy	true	mˈæk ˌOˈɛs, ˌIOˈɛs, ˌAʧtˌiˌɛmˈɛl pˈɑɹsəɹ ænd kˈæmᵊl kˈAs nˈAmz ɹˈid æz wˈɜɹdz.
+af_alloy	true	mˈæk ˌOˈɛs, ˌIOˈɛs, ˌAʧtˌiˌɛmˈɛl pˈɑɹsəɹ ænd kˈæmᵊl kˈAs nˈAmz ɹˈɛd æz wˈɜɹdz.
 af_alloy	true	nˈOd dˈɑt ʤˌAˈɛs, ɹˈid mˌi dˈɑt ˌɛmdˈi ænd ˈɔɹt dˈɑt pˈIk dˈɑt ˈIˌO ɑɹ nˈAmz, nˌɑt sˈɛntᵊnsᵻz.
 af_alloy	true	ˌɪt kˈɔsts θɹˈi pˈYnt tˈu bˈɪljən dˈɑləɹz, fˌɔɹTifˈIv pˈWndz ɔɹ tˈɛn jˈʊɹOz ænd fˈɪfti sˈɛnts ˈiʧ.
 af_alloy	true	vˈɜɹʒən tˈu pˈYnt zˈɪɹO pˈYnt wˈʌn fˈɪkst θˈɜɹTi sˈɛvən bˈʌɡz ˌɔn wˈʌn ˈApɹəl twˈɛnti twˈɛntisˌɛvən.
