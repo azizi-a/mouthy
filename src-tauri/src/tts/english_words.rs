@@ -450,11 +450,8 @@ fn read(word: &str, lexicon: &Lexicon, letters_first: bool) -> Option<String> {
 }
 
 /// A British "-ise" spelling read as its "-ize" one, which sounds the same
-/// ("tokenising"); not a capitalised word, which may be a name ("Denise").
+/// ("tokenising").
 fn american(word: &str, lexicon: &Lexicon, letters_first: bool) -> Option<String> {
-    if !letters_first {
-        return None;
-    }
     const ISE: [&str; 8] = [
         "isations", "isation", "isers", "iser", "ising", "ises", "ised", "ise",
     ];

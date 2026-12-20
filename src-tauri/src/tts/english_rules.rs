@@ -89,6 +89,12 @@ const SAID: &[(&str, &str, &str)] = &[
     ("bowed", "bˈWd", "bˈWd"),
     // misaki-rs's American entry has "hw".
     ("elsewhere", "", "ˈɛlswˌɛɹ"),
+    // Names misaki-rs lacks, which "-ise" would read as "-ize".
+    ("Denise", "dənˈiːz", "dənˈiz"),
+    ("Elise", "ɪlˈiːz", "əlˈiz"),
+    ("Elouise", "ˌɛluːˈiːz", "ˌɛluˈiz"),
+    ("Annelise", "ˈanəlˌiːs", "ˈænəlˌis"),
+    ("Lise", "lˈiːz", "lˈiz"),
 ];
 
 /// `text` with a hyphen joining a code to a number read as a space, and the
@@ -402,7 +408,7 @@ fn word_spans(text: &str) -> Vec<(usize, usize, usize)> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::tts::local::{english_g2p, prepared_english, Dialect};
+    use crate::tts::local::{english_g2p, in_vocab, prepared_english, Dialect};
     use crate::tts::text::normalize;
 
     fn said(text: &str) -> String {
@@ -544,6 +550,14 @@ mod tests {
         assert_eq!(reading("-40 x-ray, re-run"), "minus 40 x-ray, re-run");
         assert_eq!(read("A-1"), "ˈA wˈʌn");
         assert_eq!(read("F-16"), "ˈɛf sˌɪkstˈiːn");
+    }
+
+    #[test]
+    fn said_words_are_in_kokoros_symbols() {
+        for (word, british, american) in SAID {
+            let symbols = format!("{british}{american}");
+            assert!(symbols.chars().all(in_vocab), "{word}");
+        }
     }
 
     #[test]
