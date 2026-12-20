@@ -1506,6 +1506,37 @@ mod tests {
     }
 
     #[test]
+    fn capitals_read_as_their_lowercase_words() {
+        let unstressed = |p: String| p.replace(['ˈ', 'ˌ'], "");
+        for dialect in [Dialect::British, Dialect::American] {
+            let g2p = english_g2p(dialect);
+            let language = english_of(dialect);
+            for word in [
+                "alternatives",
+                "averages",
+                "assistants",
+                "applies",
+                "settings",
+                "downloads",
+                "updated",
+                "warranties",
+            ] {
+                let lower = unstressed(read(&g2p, language, &format!("the {word} here")));
+                for written in [word.to_ascii_uppercase(), capitalised(word)] {
+                    let read = unstressed(read(&g2p, language, &format!("the {written} here")));
+                    assert_eq!(read, lower, "{dialect:?}: {written}");
+                }
+            }
+        }
+    }
+
+    fn capitalised(word: &str) -> String {
+        let mut out = word.to_string();
+        out[..1].make_ascii_uppercase();
+        out
+    }
+
+    #[test]
     fn words_in_capitals_and_known_names_read_as_before() {
         let g2p = english_g2p(Dialect::British);
         for text in [

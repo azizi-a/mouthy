@@ -300,14 +300,16 @@ fn rewrite(word: &str, lexicon: &Lexicon, names: Names) -> Option<String> {
     Some(said_as(word, phonemes, possessive, lexicon))
 }
 
-/// Phonemes for one word misaki-rs lacks. Capitals are read only as a
-/// compound ("CHANGELOG"): the rest are initialisms, which `spell_out` and
-/// misaki-rs spell.
+/// Phonemes for one word misaki-rs lacks. Capitals are read as misaki-rs
+/// reads the word in lowercase by its endings ("ALTERNATIVES"), which it does
+/// itself only when it takes them for no name, or as a compound
+/// ("CHANGELOG"): the rest are initialisms, which `spell_out` and misaki-rs
+/// spell.
 fn word_phonemes(letters: &str, lexicon: &Lexicon, names: Names) -> Option<String> {
     let lower = letters.to_ascii_lowercase();
     let capitalised = letters.starts_with(|c: char| c.is_ascii_uppercase());
     if all_capitals(letters) {
-        compound(&lower, lexicon)
+        phonemes_of(&lower, lexicon).or_else(|| compound(&lower, lexicon))
     } else if let Some(phonemes) = respell(&lower, lexicon) {
         Some(phonemes)
     } else if capitalised && names == Names::Espeak {
