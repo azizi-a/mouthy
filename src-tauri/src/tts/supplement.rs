@@ -120,6 +120,9 @@ mod tests {
         "subsidiaries",
         "underwriting",
         "carries",
+        "finalising",
+        "personalising",
+        "arsing",
     ];
 
     #[test]
@@ -243,19 +246,19 @@ mod tests {
     const DATA: &[(&str, &str)] = &[
         (
             "supplement-gb",
-            "8a6b5b608f4db21d2653e2b74c3bba2d1154c4c5374dddcb52e39faf9894cd48",
+            "afbc1df59d01f83d796fad09ece826b93a1885b29ebd9cc393330142c9b9c658",
         ),
         (
             "supplement-us",
-            "1338d9bb20c4f235eb8b6092c86af695668bb28099e7ea2f6e22beb6a55f88f9",
+            "adca55a7a60cc142fda96e734e255030dde26631739a51e9693a5104f8ff9cf5",
         ),
         (
             "whole-words-gb",
-            "95dbaa4920df2a197b4ac391c97d908843c1a509407fc11bcce14c65145ddf5b",
+            "0b6834206a3a9fb72620cf898328c4e5a5d1ef3856dd4395771b9251d021b544",
         ),
         (
             "whole-words-us",
-            "1097c6467f4fd83b02b1cb84b4de7a4e5c9d9acd6a2a616fa5230b6609b42a76",
+            "0beefd60f061d140db603d770eabdf41791b49dafa869e5674f2a2ff4b08d22a",
         ),
     ];
 
@@ -428,8 +431,8 @@ mod tests {
     }
 
     /// Word forms to check the supplement against, each as written, in
-    /// lowercase and capitalised: 0.6's and 0.12's lexicon words, the word list
-    /// and the corpora's words. No endings added to lexicon words: that makes
+    /// lowercase and capitalised: 0.6's and 0.12's lexicon words with their
+    /// British "-ise" spellings, the word list and the corpora's words. No endings added to lexicon words: that makes
     /// non-words such as "Maried", which would drop Marie. Not in capitals,
     /// which 0.12 spells as letters when it lacks the word and the supplement
     /// is meant to read.
@@ -439,6 +442,8 @@ mod tests {
             let lexicon = Lexicon::new(language);
             words.extend(lexicon.golds.into_keys().chain(lexicon.silvers.into_keys()));
         }
+        words.extend(british_forms(&words));
+        words.extend(FOUND.iter().map(|w| w.to_string()));
         let (path, sha256) = WORD_LIST;
         let list = std::fs::read_to_string(path).unwrap();
         assert_eq!(format!("{:x}", Sha256::digest(&list)), sha256, "{path}");
@@ -467,6 +472,26 @@ mod tests {
         forms
             .into_iter()
             .filter(|w| w.chars().count() > 1)
+            .collect()
+    }
+
+    /// Forms found by hand that no source holds ("arse" is in both dialects).
+    const FOUND: &[&str] = &["arsing"];
+
+    /// The British "-ise" spellings of every "-ize" word ("finalising"), which
+    /// the American word list lacks.
+    fn british_forms(words: &BTreeSet<String>) -> BTreeSet<String> {
+        const IZE: [&str; 8] = [
+            "izations", "ization", "izers", "izer", "izing", "izes", "ized", "ize",
+        ];
+        const ISE: [&str; 8] = [
+            "ise", "ised", "ises", "ising", "iser", "isers", "isation", "isations",
+        ];
+        words
+            .iter()
+            .filter_map(|word| IZE.iter().find_map(|ending| word.strip_suffix(ending)))
+            .filter(|stem| stem.len() > 1 && stem.bytes().all(|b| b.is_ascii_lowercase()))
+            .flat_map(|stem| ISE.iter().map(move |ending| format!("{stem}{ending}")))
             .collect()
     }
 
