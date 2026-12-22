@@ -487,23 +487,23 @@ fn version_label() -> String {
 }
 
 /// The lines under the version, each opening Settings, where the full story
-/// is: a failed read first, as reading again may fix it, then blocked
-/// shortcuts (macOS Secure Input). A locale that lacks a key gets the English
-/// string rather than a blank item (build.rs emits "" for missing keys).
+/// is, in Settings' order: blocked shortcuts (macOS Secure Input), then a
+/// failed read. A locale that lacks a key gets the English string rather than
+/// a blank item (build.rs emits "" for missing keys).
 fn warning_lines(inputs: &MenuInputs, strings: &TrayStrings) -> Vec<(&'static str, String)> {
     let english = get_tray_translations(Some("en".to_string()));
     let label = |own: &str, english: &str| if own.is_empty() { english } else { own }.to_string();
     let mut lines = Vec::new();
-    if inputs.read_failed {
-        lines.push((
-            "read_failed",
-            label(&strings.read_failed, &english.read_failed),
-        ));
-    }
     if inputs.secure_input {
         lines.push((
             "secure_input_warning",
             label(&strings.secure_input_warning, &english.secure_input_warning),
+        ));
+    }
+    if inputs.read_failed {
+        lines.push((
+            "read_failed",
+            label(&strings.read_failed, &english.read_failed),
         ));
     }
     lines
@@ -673,11 +673,11 @@ mod tests {
                 }
                 let (icon, lines) = shown(secure_input, &notice);
                 let mut expected = Vec::new();
-                if notice.is_full() {
-                    expected.push("read_failed");
-                }
                 if secure_input {
                     expected.push("secure_input_warning");
+                }
+                if notice.is_full() {
+                    expected.push("read_failed");
                 }
                 let badge = secure_input || notice.is_full();
                 assert_eq!(
@@ -692,6 +692,26 @@ mod tests {
                 assert_eq!(lines, expected, "{order:?} after {step:?}");
             }
         }
+    }
+
+    #[test]
+    fn the_secure_input_line_comes_first_as_in_settings() {
+        let menu = MenuInputs {
+            secure_input: true,
+            read_failed: true,
+            ..inputs(false)
+        };
+        let lines = warning_lines(&menu, &get_tray_translations(Some("en".into())));
+        assert_eq!(
+            lines,
+            [
+                (
+                    "secure_input_warning",
+                    "⚠ Shortcuts blocked by Secure Input".to_string()
+                ),
+                ("read_failed", "⚠ The last read failed".to_string()),
+            ]
+        );
     }
 
     #[test]
