@@ -386,6 +386,10 @@ pub fn run(cli_args: CliArgs) {
         commands::models::delete_model_file,
         commands::models::open_models_dir,
     ]);
+    // Event payloads, which no command returns.
+    let specta_builder = specta_builder
+        .typ::<overlay::ShownOverlay>()
+        .typ::<actions::SpeechProgress>();
 
     #[cfg(debug_assertions)] // <- Only export on non-release builds
     specta_builder

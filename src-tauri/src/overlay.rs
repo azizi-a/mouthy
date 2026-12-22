@@ -4,7 +4,7 @@ use crate::settings::{OverlayPosition, OverlayStyle};
 use crate::tray;
 use serde::{Deserialize, Serialize};
 use specta::Type;
-use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Mutex, MutexGuard, PoisonError};
 use std::time::Duration;
 use tauri::{AppHandle, Emitter, Manager, PhysicalPosition, PhysicalSize};
@@ -25,9 +25,6 @@ use tauri_nspanel::{tauri_panel, CollectionBehavior, PanelBuilder, PanelLevel, S
 use crate::utils;
 
 #[cfg(target_os = "linux")]
-use std::sync::atomic::AtomicBool;
-
-#[cfg(target_os = "linux")]
 use gtk_layer_shell::{Edge, KeyboardMode, Layer, LayerShell};
 
 #[cfg(target_os = "macos")]
@@ -43,14 +40,134 @@ tauri_panel! {
 const OVERLAY_LABEL: &str = "overlay";
 const OVERLAY_TITLE: &str = "Mouthy Overlay";
 
-// Native overlay window size (logical points), shared by every view. It must
-// fit the largest card in SpeakingOverlay.css: the error card's two-line
+// Native overlay window sizes (logical points), chosen at each show and never
+// changed while shown. The pill must fit every card in SpeakingOverlay.css
+// but the read-along panel's: the largest is the error card's two-line
 // message, Open Settings button and close button.
 //
 // On Windows the size is additionally multiplied by the accessibility text
 // scale (see windows_text_scale_factor), which WebView2 applies as a zoom.
 const OVERLAY_WIDTH: f64 = 360.0;
 const OVERLAY_HEIGHT: f64 = 60.0;
+/// The read-along panel: a header row and four lines of text.
+const PANEL_WIDTH: f64 = 400.0;
+const PANEL_HEIGHT: f64 = 120.0;
+
+/// Whether `view` shows in the read-along panel rather than the pill: speech
+/// and failures do; quick notices keep the pill in every style.
+fn uses_panel(style: OverlayStyle, view: &OverlayView) -> bool {
+    style == OverlayStyle::ReadAlong
+        && matches!(
+            view,
+            OverlayView::Speaking | OverlayView::Error { .. } | OverlayView::ModelMissing
+        )
+}
+
+fn window_size(panel: bool) -> (f64, f64) {
+    if panel {
+        (PANEL_WIDTH, PANEL_HEIGHT)
+    } else {
+        (OVERLAY_WIDTH, OVERLAY_HEIGHT)
+    }
+}
+
+/// Whether the window was last sized for the panel. Set on the main thread,
+/// with shows.
+static PANEL_SHOWN: AtomicBool = AtomicBool::new(false);
+
+/// The `show-overlay` payload.
+#[derive(Clone, Debug, Serialize, Type)]
+pub struct ShownOverlay {
+    pub view: OverlayView,
+    /// In the read-along panel, which the window is sized for.
+    pub panel: bool,
+}
+
+/// What the overlay window shows, and at which size.
+#[derive(Clone, Debug, PartialEq)]
+struct OnScreen {
+    view: OverlayView,
+    panel: bool,
+}
+
+/// Set and read on the main thread, with shows and hides.
+static ON_SCREEN: Mutex<Option<OnScreen>> = Mutex::new(None);
+
+fn on_screen() -> MutexGuard<'static, Option<OnScreen>> {
+    ON_SCREEN.lock().unwrap_or_else(PoisonError::into_inner)
+}
+
+/// Whether the piece being spoken may be sent: only to the read-along panel
+/// while it shows speech, never to a pill, a failure or a hidden window.
+fn takes_progress(on_screen: Option<&OnScreen>) -> bool {
+    on_screen.is_some_and(|shown| shown.panel && shown.view == OverlayView::Speaking)
+}
+
+/// What the overlay window does next.
+#[derive(Debug, PartialEq)]
+enum Next {
+    Show { panel: bool },
+    Hide,
+    Stay,
+}
+
+/// On a show of `view` with the overlay set to `style`: shown at the size the
+/// style gives it, or, with the style None, hidden if anything is still on
+/// screen (shown before the style changed).
+fn next_for_show(style: OverlayStyle, view: &OverlayView, on_screen: bool) -> Next {
+    match style {
+        OverlayStyle::None if on_screen => Next::Hide,
+        OverlayStyle::None => Next::Stay,
+        _ => Next::Show {
+            panel: uses_panel(style, view),
+        },
+    }
+}
+
+/// On a change to `style`: what is on screen is hidden (None), or shown again
+/// at the size the new style gives it.
+fn next_for_style(style: OverlayStyle, on_screen: Option<&OnScreen>) -> Next {
+    let Some(shown) = on_screen else {
+        return Next::Stay;
+    };
+    if style == OverlayStyle::None {
+        return Next::Hide;
+    }
+    let panel = uses_panel(style, &shown.view);
+    if panel == shown.panel {
+        Next::Stay
+    } else {
+        Next::Show { panel }
+    }
+}
+
+/// Follows a change of the overlay style at once, even mid-read: so a panel
+/// never lingers once the overlay is off, and no text reaches a pill.
+pub fn restyle(app_handle: &AppHandle) {
+    let handle = app_handle.clone();
+    let _ = app_handle.run_on_main_thread(move || {
+        let style = settings::get_settings(&handle).overlay_style;
+        let shown = on_screen().clone();
+        match (next_for_style(style, shown.as_ref()), shown) {
+            (Next::Show { panel }, Some(shown)) => {
+                show_overlay_state_on_main(&handle, shown.view, panel)
+            }
+            (Next::Hide, _) => hide_overlay(&handle),
+            _ => {}
+        }
+    });
+}
+
+/// Sends the read-along panel the piece being spoken: to the overlay window
+/// only, and only while the panel shows speech. Call on the main thread.
+pub fn show_progress(app: &AppHandle, progress: &crate::actions::SpeechProgress) {
+    if !takes_progress(on_screen().as_ref()) {
+        return;
+    }
+    if let Err(e) = app.emit_to(OVERLAY_LABEL, "speech-progress", progress) {
+        log::warn!("Failed to send the overlay the piece being spoken: {e}");
+    }
+}
 
 #[cfg(target_os = "macos")]
 const OVERLAY_TOP_OFFSET: f64 = 46.0;
@@ -99,9 +216,15 @@ fn configure_layer_shell_surface(
     width: f64,
     height: f64,
 ) {
-    use gtk::prelude::{GtkWindowExt, WidgetExt};
-
     configure_layer_shell_position(gtk_window, position);
+    request_gtk_size(gtk_window, width, height);
+}
+
+/// Sizes a GTK window from its size request, as a layer surface and a window
+/// that is not resizable take their size.
+#[cfg(target_os = "linux")]
+fn request_gtk_size(gtk_window: &gtk::ApplicationWindow, width: f64, height: f64) {
+    use gtk::prelude::{GtkWindowExt, WidgetExt};
 
     gtk_window.set_size_request(
         width.round().max(1.0) as i32,
@@ -665,19 +788,13 @@ impl Notice {
 /// How a view is kept as the notice: `Notice::keep` or `keep_voice_problem`.
 type Keep = fn(&Notice, &OverlayView) -> bool;
 
-/// Keeps a failure as the notice, calling `changed` if that changed it, then
-/// says whether the overlay window shows `view`. The notice comes first: with
-/// the overlay off, Settings and the tray are where a failure shows.
-fn keep_then_show(
-    notice: Option<(&Notice, Keep)>,
-    style: OverlayStyle,
-    view: &OverlayView,
-    changed: impl FnOnce(),
-) -> bool {
+/// Keeps a failure as the notice, calling `changed` if that changed it,
+/// whatever the overlay style: with the overlay off, Settings and the tray are
+/// where a failure shows.
+fn keep_notice(notice: Option<(&Notice, Keep)>, view: &OverlayView, changed: impl FnOnce()) {
     if notice.is_some_and(|(notice, keep)| keep(notice, view)) {
         changed();
     }
-    style != OverlayStyle::None
 }
 
 fn notice(app: &AppHandle) -> Option<OverlayView> {
@@ -718,8 +835,10 @@ pub fn dismiss_notice(app: AppHandle, notice: OverlayView) {
         notice_changed(&app);
     }
     // A synchronous command runs on the main thread, as `hide_overlay` must.
-    let on_screen = shown_failure().as_ref() == Some(&notice);
-    if on_screen {
+    let shown = on_screen()
+        .as_ref()
+        .is_some_and(|shown| shown.view == notice);
+    if shown {
         hide_overlay(&app);
     }
 }
@@ -751,16 +870,12 @@ pub fn show_voice_problem(app_handle: &AppHandle, view: OverlayView, window: boo
 
 fn show(app_handle: &AppHandle, view: OverlayView, keep: Option<Keep>) {
     // Whether the overlay shows at all is governed by overlay_style; position
-    // only places it. Checked here (off the main thread) so the common
-    // overlay-disabled case never pays for a main-thread hop.
+    // only places it.
     let style = settings::get_settings(app_handle).overlay_style;
     let notice = app_handle.try_state::<Notice>();
-    let shows = keep_then_show(notice.as_deref().zip(keep), style, &view, || {
+    keep_notice(notice.as_deref().zip(keep), &view, || {
         notice_changed(app_handle)
     });
-    if !shows {
-        return;
-    }
 
     // The rest queries monitors and the cursor and mutates window geometry. On
     // Linux the monitor/cursor lookups hit GDK/Xlib on the process's shared X11
@@ -771,15 +886,43 @@ fn show(app_handle: &AppHandle, view: OverlayView, keep: Option<Keep>) {
     // NSScreen access main-thread-correct). run_on_main_thread runs the closure
     // inline when already on the main thread, so this never deadlocks.
     let handle = app_handle.clone();
-    let _ = app_handle.run_on_main_thread(move || show_overlay_state_on_main(&handle, view));
+    let _ = app_handle.run_on_main_thread(move || {
+        let shown = on_screen().is_some();
+        match next_for_show(style, &view, shown) {
+            Next::Show { panel } => show_overlay_state_on_main(&handle, view, panel),
+            Next::Hide => hide_overlay(&handle),
+            Next::Stay => {}
+        }
+    });
 }
 
-fn show_overlay_state_on_main(app_handle: &AppHandle, view: OverlayView) {
-    let (width, height) = (OVERLAY_WIDTH, OVERLAY_HEIGHT);
+fn show_overlay_state_on_main(app_handle: &AppHandle, view: OverlayView, panel: bool) {
+    let (width, height) = window_size(panel);
     if let Some(overlay_window) = app_handle.get_webview_window(OVERLAY_LABEL) {
         // Invalidate any delayed hide still in flight from a previous session
         // (see `hide_overlay`).
         let shown_at = OVERLAY_SHOW_GENERATION.fetch_add(1, Ordering::SeqCst) + 1;
+
+        // Showing at the other size: hidden first, so a layer surface takes
+        // the size before it maps again. The view is sent before the window
+        // shows, and each layout paints only in a window of its own size
+        // (SpeakingOverlay.css), so what showed before is never drawn at the
+        // new size; until the view arrives the window shows nothing.
+        let resized = PANEL_SHOWN.swap(panel, Ordering::SeqCst) != panel;
+        if resized && overlay_window.is_visible().unwrap_or(false) {
+            let _ = overlay_window.hide();
+        }
+        let _ = overlay_window.emit(
+            "show-overlay",
+            ShownOverlay {
+                view: view.clone(),
+                panel,
+            },
+        );
+        *on_screen() = Some(OnScreen {
+            view: view.clone(),
+            panel,
+        });
 
         #[cfg(target_os = "linux")]
         let shown_with_layer_shell = if LAYER_SHELL_ACTIVE.load(Ordering::SeqCst) {
@@ -800,6 +943,13 @@ fn show_overlay_state_on_main(app_handle: &AppHandle, view: OverlayView) {
 
         if !shown_with_layer_shell {
             let size_started = std::time::Instant::now();
+            // Not resizable once mapped: GTK sizes such a window from its size
+            // request, so a plain resize would leave it at its first size.
+            #[cfg(target_os = "linux")]
+            match overlay_window.gtk_window() {
+                Ok(gtk_window) => request_gtk_size(&gtk_window, width, height),
+                Err(error) => log::error!("Failed to access GTK overlay window: {error}"),
+            }
             #[cfg(not(target_os = "windows"))]
             let _ =
                 overlay_window.set_size(tauri::Size::Logical(tauri::LogicalSize { width, height }));
@@ -853,9 +1003,6 @@ fn show_overlay_state_on_main(app_handle: &AppHandle, view: OverlayView) {
             );
         }
 
-        let _ = overlay_window.emit("show-overlay", &view);
-        *shown_failure() = view.is_failure().then(|| view.clone());
-
         if let Some(delay) = view.auto_hide() {
             hide_if_current_after(app_handle, shown_at, delay, hide_overlay);
         }
@@ -882,18 +1029,15 @@ fn update_overlay_position_on_main(app_handle: &AppHandle) {
             return;
         }
 
+        let (width, height) = window_size(PANEL_SHOWN.load(Ordering::SeqCst));
         #[cfg(target_os = "windows")]
-        if let Err(error) =
-            place_windows_overlay(app_handle, &overlay_window, OVERLAY_WIDTH, OVERLAY_HEIGHT)
-        {
+        if let Err(error) = place_windows_overlay(app_handle, &overlay_window, width, height) {
             log::error!("Failed to update overlay position: {error}");
         }
 
         #[cfg(not(target_os = "windows"))]
         {
-            if let Some((x, y)) =
-                calculate_overlay_position(app_handle, OVERLAY_WIDTH, OVERLAY_HEIGHT)
-            {
+            if let Some((x, y)) = calculate_overlay_position(app_handle, width, height) {
                 let _ = overlay_window
                     .set_position(tauri::Position::Logical(tauri::LogicalPosition { x, y }));
             }
@@ -907,18 +1051,10 @@ fn update_overlay_position_on_main(app_handle: &AppHandle) {
 /// down the overlay of one that started in the meantime.
 static OVERLAY_SHOW_GENERATION: AtomicU64 = AtomicU64::new(0);
 
-/// The failure on screen, so dismissing its notice in Settings hides it too.
-/// Set and read on the main thread, with shows and hides.
-static SHOWN_FAILURE: Mutex<Option<OverlayView>> = Mutex::new(None);
-
-fn shown_failure() -> MutexGuard<'static, Option<OverlayView>> {
-    SHOWN_FAILURE.lock().unwrap_or_else(PoisonError::into_inner)
-}
-
 /// Hides the overlay window with fade-out animation. Call on the main thread,
 /// where shows run, so none can land between the snapshot and the fade.
 pub fn hide_overlay(app_handle: &AppHandle) {
-    *shown_failure() = None;
+    *on_screen() = None;
     // Always hide the overlay regardless of settings - if the setting was
     // changed while it was showing, we still want to hide it properly
     if let Some(overlay_window) = app_handle.get_webview_window(OVERLAY_LABEL) {
@@ -998,6 +1134,44 @@ fn first_overlay_style(layer_shell: bool) -> OverlayStyle {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn read_along_shows_speech_and_failures_in_the_panel_and_quick_notices_in_the_pill() {
+        let panel = [
+            OverlayView::Speaking,
+            OverlayView::Error {
+                message: "boom".into(),
+            },
+            OverlayView::ModelMissing,
+        ];
+        let pill = [
+            OverlayView::NothingSelected,
+            OverlayView::NothingToSpeak,
+            OverlayView::ClipboardEmpty,
+            OverlayView::ClipboardSecret,
+        ];
+        for view in &panel {
+            assert!(uses_panel(OverlayStyle::ReadAlong, view), "{view:?}");
+            assert!(!uses_panel(OverlayStyle::Minimal, view), "{view:?}");
+        }
+        for view in &pill {
+            assert!(!uses_panel(OverlayStyle::ReadAlong, view), "{view:?}");
+        }
+        assert_eq!(window_size(true), (400.0, 120.0));
+        assert_eq!(window_size(false), (360.0, 60.0));
+    }
+
+    #[test]
+    fn the_show_payload_says_where_the_view_goes() {
+        assert_eq!(
+            serde_json::to_value(ShownOverlay {
+                view: OverlayView::Speaking,
+                panel: true
+            })
+            .unwrap(),
+            serde_json::json!({ "view": { "kind": "speaking" }, "panel": true })
+        );
+    }
 
     #[test]
     fn a_new_linux_store_shows_the_overlay_only_with_the_layer_shell() {
@@ -1097,26 +1271,24 @@ mod tests {
     }
 
     #[test]
-    fn a_failure_is_kept_with_the_overlay_off() {
+    fn a_failure_is_kept_whatever_the_overlay_style() {
         let notice = Notice::default();
         let mut changes = 0;
-        let shows = keep_then_show(
-            Some((&notice, Notice::keep)),
-            OverlayStyle::None,
-            &failure("boom"),
-            || changes += 1,
-        );
-        assert!(!shows);
+        keep_notice(Some((&notice, Notice::keep)), &failure("boom"), || {
+            changes += 1
+        });
         assert_eq!(changes, 1);
         assert_eq!(notice.current(), Some(failure("boom")));
+        assert_eq!(
+            next_for_show(OverlayStyle::None, &failure("boom"), false),
+            Next::Stay
+        );
 
-        let shows = keep_then_show(
+        keep_notice(
             Some((&notice, Notice::keep)),
-            OverlayStyle::Minimal,
             &OverlayView::NothingSelected,
             || changes += 1,
         );
-        assert!(shows);
         assert_eq!(changes, 1, "a quick notice changes nothing");
         assert_eq!(notice.current(), Some(failure("boom")));
     }
@@ -1172,17 +1344,15 @@ mod tests {
     }
 
     #[test]
-    fn a_voice_problem_is_kept_with_the_overlay_off() {
+    fn a_voice_problem_is_kept_as_one() {
         let notice = Notice::default();
         let mut changes = 0;
         let problem = failure("Spanish voices need espeak-ng");
-        let shows = keep_then_show(
+        keep_notice(
             Some((&notice, Notice::keep_voice_problem)),
-            OverlayStyle::None,
             &problem,
             || changes += 1,
         );
-        assert!(!shows);
         assert_eq!(changes, 1);
         assert!(notice.voice_problem().is_some());
     }
@@ -1190,16 +1360,81 @@ mod tests {
     #[test]
     fn a_failure_shown_in_passing_is_not_kept() {
         // `show_passing` hands over no notice.
-        let shows = keep_then_show(None, OverlayStyle::Minimal, &failure("preview"), || {
-            panic!("nothing to change")
+        keep_notice(None, &failure("preview"), || panic!("nothing to change"));
+    }
+
+    /// What is on screen after `next`, from `before`, for `view`.
+    fn after(next: Next, before: Option<OnScreen>, view: OverlayView) -> Option<OnScreen> {
+        match next {
+            Next::Show { panel } => Some(OnScreen { view, panel }),
+            Next::Hide => None,
+            Next::Stay => before,
+        }
+    }
+
+    #[test]
+    fn turning_the_overlay_off_mid_read_hides_the_panel_and_its_text() {
+        use OverlayStyle::{None as Off, ReadAlong};
+        let speaking = OverlayView::Speaking;
+        let screen = after(
+            next_for_show(ReadAlong, &speaking, false),
+            Option::None,
+            speaking.clone(),
+        );
+        assert!(takes_progress(screen.as_ref()));
+        // Overlay set to None in Settings during the read.
+        let screen = after(
+            next_for_style(Off, screen.as_ref()),
+            screen,
+            speaking.clone(),
+        );
+        assert_eq!(screen, Option::None);
+        assert!(!takes_progress(screen.as_ref()));
+        // The read then fails, and the next read starts: nothing shows.
+        assert_eq!(next_for_show(Off, &failure("boom"), false), Next::Stay);
+        assert_eq!(next_for_show(Off, &speaking, false), Next::Stay);
+        // Had anything still been on screen, the show hides it.
+        assert_eq!(next_for_show(Off, &failure("boom"), true), Next::Hide);
+    }
+
+    #[test]
+    fn switching_style_mid_read_shows_the_read_at_the_new_size() {
+        use OverlayStyle::{Minimal, ReadAlong};
+        let panel = Some(OnScreen {
+            view: OverlayView::Speaking,
+            panel: true,
         });
-        assert!(shows);
-        assert!(!keep_then_show(
-            None,
-            OverlayStyle::None,
-            &failure("preview"),
-            || panic!("nothing to change")
+        // Read-along to Minimal: the pill, which takes no text.
+        let next = next_for_style(Minimal, panel.as_ref());
+        assert_eq!(next, Next::Show { panel: false });
+        let pill = after(next, panel, OverlayView::Speaking);
+        assert!(!takes_progress(pill.as_ref()));
+        // And back: the panel again.
+        assert_eq!(
+            next_for_style(ReadAlong, pill.as_ref()),
+            Next::Show { panel: true }
+        );
+        // A quick notice keeps its pill either way; nothing on screen, nothing to do.
+        let notice = Some(OnScreen {
+            view: OverlayView::NothingSelected,
+            panel: false,
+        });
+        assert_eq!(next_for_style(ReadAlong, notice.as_ref()), Next::Stay);
+        assert_eq!(next_for_style(Minimal, Option::None), Next::Stay);
+    }
+
+    #[test]
+    fn only_the_panel_showing_speech_takes_the_text() {
+        let shown = |view, panel| Some(OnScreen { view, panel });
+        assert!(takes_progress(shown(OverlayView::Speaking, true).as_ref()));
+        assert!(!takes_progress(
+            shown(OverlayView::Speaking, false).as_ref()
         ));
+        assert!(!takes_progress(shown(failure("boom"), true).as_ref()));
+        assert!(!takes_progress(
+            shown(OverlayView::NothingSelected, false).as_ref()
+        ));
+        assert!(!takes_progress(Option::None));
     }
 
     #[test]

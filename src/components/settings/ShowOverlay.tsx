@@ -24,6 +24,10 @@ export const ShowOverlay: React.FC<ShowOverlayProps> = React.memo(
         value: "minimal",
         label: t("settings.advanced.overlay.style.options.minimal"),
       },
+      {
+        value: "readalong",
+        label: t("settings.advanced.overlay.style.options.readalong"),
+      },
     ];
 
     const positionOptions = [

@@ -261,10 +261,11 @@
       "overlay": {
         "style": {
           "title": "Наслагване",
-          "description": "Choose the overlay: None hides it, Minimal shows a compact pill.",
+          "description": "Choose the overlay: None hides it, Minimal shows a compact pill, Read-along shows the piece of text being spoken, a sentence or part of a long one, as Mouthy cleaned it. It does not follow word by word.",
           "options": {
             "none": "Няма",
-            "minimal": "Минимално"
+            "minimal": "Минимално",
+            "readalong": "Read-along"
           }
         },
         "position": {
@@ -410,6 +411,7 @@
   },
   "overlay": {
     "speaking": "Speaking…",
+    "progress": "{{index}} / {{total}}",
     "nothingSelected": "Nothing selected",
     "nothingToSpeak": "Nothing to speak",
     "clipboardEmpty": "Clipboard is empty",

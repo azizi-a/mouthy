@@ -6,6 +6,7 @@ All notable changes to this project are documented here. The format follows [Kee
 
 ### Added
 
+- Read-along, a third Overlay choice: a panel shows the piece of text being spoken, a sentence or part of a long one, with "3 / 12" for where it is, and "Speaking…" until the first piece plays. It does not follow word by word. Failures show in the panel too; notices such as "Nothing selected" keep the small pill. Overlay stays Minimal (or None) unless you choose it.
 - The tray menu changes voice: "Voice: Emma" lists your installed voices by name under their languages (a submenu per language once there are three), with the one in use ticked and a blend shown as one line worded as in Settings, and Read as English switches a voice of another language to English ("Voice: Dora, as English"). If the chosen voice cannot read, for want of espeak-ng or its files, the tray says "Mouthy can't read right now" and Settings says why, until a change fixes it. Neither item appears with the HTTP server.
 - A read that fails stays in sight, even with the overlay off, until you dismiss it in Settings or on the overlay, or the next read plays (a voice preview does not count): Settings shows it in full at the top of every page, and the tray icon shows its warning badge and a line that opens Settings. When voice files are missing it offers Open Models, and goes by itself once they are downloaded. A failed preview shows under its voice instead, and a file with nothing to speak says "Nothing to speak" like an empty selection.
 

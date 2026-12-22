@@ -616,6 +616,7 @@ pub fn change_overlay_style_setting(app: AppHandle, style: String) -> Result<(),
     let parsed = match style.as_str() {
         "none" => OverlayStyle::None,
         "minimal" => OverlayStyle::Minimal,
+        "readalong" => OverlayStyle::ReadAlong,
         other => {
             warn!("Invalid overlay style '{}', defaulting to minimal", other);
             OverlayStyle::Minimal
@@ -623,6 +624,7 @@ pub fn change_overlay_style_setting(app: AppHandle, style: String) -> Result<(),
     };
     settings.overlay_style = parsed;
     settings::write_settings(&app, settings);
+    crate::overlay::restyle(&app);
 
     Ok(())
 }

@@ -102,7 +102,8 @@ pub enum OverlayPosition {
     Center,
 }
 
-/// Which overlay to display: `Minimal` is the compact pill, `None` hides it.
+/// Which overlay to display: `Minimal` is the compact pill, `ReadAlong` a
+/// panel showing the piece of text being spoken, `None` hides it.
 #[derive(Serialize, Deserialize, Debug, Clone, Copy, PartialEq, Eq, Type)]
 #[serde(rename_all = "lowercase")]
 pub enum OverlayStyle {
@@ -111,6 +112,7 @@ pub enum OverlayStyle {
     // still hold it deserializing instead of failing the whole load.
     #[serde(alias = "live")]
     Minimal,
+    ReadAlong,
 }
 
 #[derive(Serialize, Deserialize, Debug, Clone, Copy, PartialEq, Eq, Type)]
@@ -898,6 +900,16 @@ mod tests {
         let style: OverlayStyle = serde_json::from_value(serde_json::json!("live"))
             .expect("legacy \"live\" should deserialize, not error");
         assert_eq!(style, OverlayStyle::Minimal);
+    }
+
+    #[test]
+    fn read_along_is_stored_as_readalong() {
+        assert_eq!(
+            serde_json::to_value(OverlayStyle::ReadAlong).unwrap(),
+            serde_json::json!("readalong")
+        );
+        let style: OverlayStyle = serde_json::from_value(serde_json::json!("readalong")).unwrap();
+        assert_eq!(style, OverlayStyle::ReadAlong);
     }
 
     #[test]

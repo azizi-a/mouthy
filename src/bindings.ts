@@ -597,9 +597,10 @@ load_error: string | null }
 export type ModelVariant = "int8" | "fp32"
 export type OverlayPosition = "top" | "bottom" | "center"
 /**
- * Which overlay to display: `Minimal` is the compact pill, `None` hides it.
+ * Which overlay to display: `Minimal` is the compact pill, `ReadAlong` a
+ * panel showing the piece of text being spoken, `None` hides it.
  */
-export type OverlayStyle = "none" | "minimal"
+export type OverlayStyle = "none" | "minimal" | "readalong"
 /**
  * What the overlay shows, sent as the `show-overlay` payload. A read's
  * failure is also kept as the notice.
@@ -676,6 +677,27 @@ export type ShortcutHelp = {
  * What runs Mouthy, ready to have `--speak-selection` and the like added.
  */
 command: string }
+/**
+ * The `show-overlay` payload.
+ */
+export type ShownOverlay = { view: OverlayView; 
+/**
+ * In the read-along panel, which the window is sized for.
+ */
+panel: boolean }
+/**
+ * The `speech-progress` payload: the piece of text being spoken, for the
+ * read-along overlay.
+ */
+export type SpeechProgress = { 
+/**
+ * Its place among the pieces with audio, from 1.
+ */
+index: number; 
+/**
+ * How many pieces have audio, as far as synthesis has got.
+ */
+total: number; text: string }
 /**
  * UI appearance mode. `System` follows the OS `prefers-color-scheme`; `Light`
  * and `Dark` force one of the two palettes the app ships.
