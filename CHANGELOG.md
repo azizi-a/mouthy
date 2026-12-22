@@ -13,7 +13,7 @@ All notable changes to this project are documented here. The format follows [Kee
 - "Made of lead", "a tear in the sleeve", "minute details", "the ship's bow" and "used to the noise" are said in that sense.
 - Mouthy is about 12 MB smaller.
 - A violet accent replaces indigo, and secondary text, light-theme errors and warnings are darker so they read clearly; the sidebar marks the open page with a light tint instead of a solid fill.
-- Shortcuts are drawn as keys, such as ⌥ Esc, at rest and while you record one. Menus tick the chosen option and open upward near the bottom of the window. A setting's explanation also shows when its info icon gets keyboard focus.
+- Shortcuts are drawn as keys, such as ⌥ Esc, at rest and while you record one; a key recorded on one side, such as the right ⌥, says so. Menus tick the chosen option and open upward, or shorten, near the bottom of the window. A setting's explanation also shows when its info icon gets keyboard focus.
 
 ### Fixed
 
