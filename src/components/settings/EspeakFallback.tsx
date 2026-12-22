@@ -46,7 +46,7 @@ export const EspeakFallback: React.FC<EspeakFallbackProps> = ({
         grouped={grouped}
       />
       {program !== undefined && (
-        <p className="px-4 pb-2 text-xs text-mid-gray">
+        <p className="px-4 pb-2 text-xs text-ink-2">
           {program
             ? t("settings.speech.espeak.found", { path: program })
             : t(

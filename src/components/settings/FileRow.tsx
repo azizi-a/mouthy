@@ -99,14 +99,14 @@ export const FileRow: React.FC<FileRowProps> = ({
             </h3>
             {active && (
               <span
-                className={`text-xs px-1.5 rounded shrink-0 ${available ? "bg-logo-primary/20" : "bg-mid-gray/20"}`}
+                className={`text-xs px-1.5 rounded shrink-0 ${available ? "bg-logo-primary/20" : "bg-line"}`}
               >
                 {badge}
               </span>
             )}
           </div>
           {description && (
-            <p className="text-xs text-mid-gray truncate">{description}</p>
+            <p className="text-xs text-ink-2 truncate">{description}</p>
           )}
         </div>
         <div className="flex items-center gap-1 shrink-0">
@@ -144,17 +144,17 @@ export const FileRow: React.FC<FileRowProps> = ({
       </div>
       {progress && (
         <div className="flex items-center gap-2">
-          <div className="h-1.5 flex-1 rounded-full bg-mid-gray/20 overflow-hidden">
+          <div className="h-1.5 flex-1 rounded-full bg-line overflow-hidden">
             <div
               className="h-full bg-logo-primary transition-[width]"
               style={{ width: `${percent}%` }}
             />
           </div>
-          <span className="text-xs text-mid-gray tabular-nums">{progress}</span>
+          <span className="text-xs text-ink-2 tabular-nums">{progress}</span>
         </div>
       )}
       {file?.error && !file.downloading && (
-        <p className="text-xs text-red-500">
+        <p className="text-xs text-error">
           {failure ?? t("settings.models.failed", { error: file.error })}
         </p>
       )}

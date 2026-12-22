@@ -52,30 +52,30 @@ export const DesktopShortcuts: React.FC<DesktopShortcutsProps> = ({
       grouped={grouped}
     >
       <div className="space-y-2">
-        <dl className="grid grid-cols-[auto_1fr] gap-x-3 gap-y-1 px-2 py-2 bg-mid-gray/10 border border-mid-gray/80 rounded-lg text-xs">
+        <dl className="grid grid-cols-[auto_1fr] gap-x-3 gap-y-1 px-2 py-2 bg-wash border border-line-strong rounded-lg text-xs">
           {ACTIONS.map(({ flag, label }) => (
             <React.Fragment key={flag}>
-              <dt className="text-mid-gray">{t(label)}</dt>
+              <dt className="text-ink-2">{t(label)}</dt>
               <dd className="font-mono break-all select-all cursor-text">
                 {`${command} ${flag}`}
               </dd>
             </React.Fragment>
           ))}
         </dl>
-        <p className="text-xs text-mid-gray">
+        <p className="text-xs text-ink-2">
           {t("settings.general.shortcut.desktop.notRunning")}
         </p>
-        <p className="text-xs text-mid-gray">
+        <p className="text-xs text-ink-2">
           {t("settings.general.shortcut.desktop.noArguments")}
         </p>
-        <p className="text-xs text-mid-gray">
+        <p className="text-xs text-ink-2">
           {t("settings.general.shortcut.desktop.eventTap")}
         </p>
-        <p className="text-xs text-mid-gray">
+        <p className="text-xs text-ink-2">
           {t("settings.general.shortcut.desktop.password")}
         </p>
         {wlPaste !== undefined && (
-          <p className="text-xs text-mid-gray">
+          <p className="text-xs text-ink-2">
             {wlPaste
               ? t("settings.general.shortcut.desktop.wlPasteFound", {
                   path: wlPaste,

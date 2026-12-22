@@ -49,10 +49,10 @@ const Skeleton: React.FC = () => (
     {[0, 1, 2].map((row) => (
       <div key={row} className="flex items-center justify-between gap-4">
         <div className="space-y-1.5">
-          <div className="h-3.5 w-28 rounded bg-mid-gray/20" />
-          <div className="h-3 w-44 rounded bg-mid-gray/15" />
+          <div className="h-3.5 w-28 rounded bg-line" />
+          <div className="h-3 w-44 rounded bg-wash" />
         </div>
-        <div className="h-6 w-28 rounded-lg bg-mid-gray/15" />
+        <div className="h-6 w-28 rounded-lg bg-wash" />
       </div>
     ))}
   </div>
@@ -194,7 +194,7 @@ export const VoicePicker: React.FC<VoicePickerProps> = ({
       {parts.map((part) => row(part.id, `in-use-${part.id}`))}
       {!usesServer && (noVoiceInstalled || list.missing_model) && (
         <div className="px-4 p-2 flex items-center justify-between gap-4">
-          <p className="text-xs text-mid-gray">
+          <p className="text-xs text-ink-2">
             {list.missing_model
               ? t("settings.speech.voice.modelMissing")
               : t("settings.speech.voice.noneInstalled")}
@@ -223,14 +223,14 @@ export const VoicePicker: React.FC<VoicePickerProps> = ({
         <div className="max-h-[400px] overflow-y-auto">
           {listed.map((group) => (
             <div key={group.key}>
-              <div className="sticky top-0 z-10 px-4 py-1.5 bg-background border-b border-mid-gray/20">
-                <h4 className="text-xs font-medium text-mid-gray uppercase tracking-wide">
+              <div className="sticky top-0 z-10 px-4 py-1.5 bg-background border-b border-line">
+                <h4 className="text-xs font-medium text-ink-2 uppercase tracking-wide">
                   {group.key === OTHER_GROUP
                     ? t("settings.speech.voice.otherGroup")
                     : t(`settings.models.voices.language.${group.key}`)}
                 </h4>
               </div>
-              <div className="divide-y divide-mid-gray/20">
+              <div className="divide-y divide-line">
                 {group.voices.map((id) => row(id, id))}
               </div>
             </div>
@@ -238,7 +238,7 @@ export const VoicePicker: React.FC<VoicePickerProps> = ({
         </div>
       ) : (
         !serverError && (
-          <p className="px-4 py-3 text-xs text-mid-gray">
+          <p className="px-4 py-3 text-xs text-ink-2">
             {serverEmpty
               ? t("settings.speech.voice.serverEmpty")
               : t("settings.speech.voice.noneListed")}

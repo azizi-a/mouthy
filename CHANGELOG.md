@@ -12,6 +12,7 @@ All notable changes to this project are documented here. The format follows [Kee
 - The English voice preview says "This is how I sound reading your text aloud".
 - "Made of lead", "a tear in the sleeve", "minute details", "the ship's bow" and "used to the noise" are said in that sense.
 - Mouthy is about 12 MB smaller.
+- A violet accent replaces indigo, and secondary text, light-theme errors and warnings are darker so they read clearly; the sidebar marks the open page with a light tint instead of a solid fill.
 
 ### Fixed
 
@@ -20,6 +21,7 @@ All notable changes to this project are documented here. The format follows [Kee
 - KDE Plasma remembers the tray icon's settings, such as keeping it hidden, between launches.
 - `--debug` no longer hangs at start-up.
 - Screen readers name each switch and slider in Settings.
+- Error boxes and the debug log follow the theme chosen in Settings, not only the system's.
 
 ## 0.6.0 — 2026-12-19
 

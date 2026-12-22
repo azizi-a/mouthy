@@ -156,7 +156,7 @@ const AccessibilityOnboarding: React.FC<AccessibilityOnboardingProps> = ({
   if (isMacOS === null || (isMacOS && accessibility === "checking")) {
     return (
       <div className="h-screen w-full flex items-center justify-center">
-        <Loader2 className="w-8 h-8 animate-spin text-text/50" />
+        <Loader2 className="w-8 h-8 animate-spin text-ink-3" />
       </div>
     );
   }
@@ -165,8 +165,8 @@ const AccessibilityOnboarding: React.FC<AccessibilityOnboardingProps> = ({
   if (allGranted) {
     return (
       <div className="h-screen w-full flex flex-col items-center justify-center gap-4">
-        <div className="p-4 rounded-full bg-emerald-500/20">
-          <Check className="w-12 h-12 text-emerald-400" />
+        <div className="p-4 rounded-full bg-success-wash">
+          <Check className="w-12 h-12 text-success" />
         </div>
         <p className="text-lg font-medium text-text">
           {t("onboarding.permissions.allGranted")}
@@ -193,7 +193,7 @@ const AccessibilityOnboarding: React.FC<AccessibilityOnboardingProps> = ({
         </div>
 
         {/* Accessibility Permission Card */}
-        <div className="w-full p-4 rounded-lg bg-white/5 border border-mid-gray/20">
+        <div className="w-full p-4 rounded-lg bg-wash border border-line">
           <div className="flex items-center gap-4">
             <div className="p-3 rounded-full bg-logo-primary/20 shrink-0">
               <Keyboard className="w-6 h-6 text-logo-primary" />
@@ -202,18 +202,18 @@ const AccessibilityOnboarding: React.FC<AccessibilityOnboardingProps> = ({
               <h3 className="font-medium text-text">
                 {t("onboarding.permissions.accessibility.title")}
               </h3>
-              <p className="text-sm text-text/60 mb-3">
+              <p className="text-sm text-ink-2 mb-3">
                 {t("onboarding.permissions.accessibility.description")}
               </p>
               {accessibility === "waiting" ? (
-                <div className="flex items-center gap-2 text-text/50 text-sm">
+                <div className="flex items-center gap-2 text-ink-2 text-sm">
                   <Loader2 className="w-4 h-4 animate-spin" />
                   {t("onboarding.permissions.waiting")}
                 </div>
               ) : (
                 <button
                   onClick={handleGrantAccessibility}
-                  className="px-4 py-2 rounded-lg bg-logo-primary hover:bg-logo-primary/90 text-white text-sm font-medium transition-colors"
+                  className="px-4 py-2 rounded-lg bg-background-ui hover:bg-background-ui-hover text-white text-sm font-medium transition-colors"
                 >
                   {t("onboarding.permissions.grant")}
                 </button>

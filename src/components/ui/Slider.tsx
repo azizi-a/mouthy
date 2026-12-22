@@ -72,7 +72,7 @@ export const RangeInput: React.FC<RangeInputProps> = ({
       disabled={disabled}
       className={`flex-grow h-2 rounded-lg appearance-none cursor-pointer focus:outline-none focus:ring-2 focus:ring-logo-primary disabled:opacity-50 disabled:cursor-not-allowed ${className}`}
       style={{
-        background: `linear-gradient(to right, var(--color-background-ui) ${fill}%, rgba(128, 128, 128, 0.2) ${fill}%)`,
+        background: `linear-gradient(to right, var(--color-background-ui) ${fill}%, var(--color-line) ${fill}%)`,
       }}
     />
   );

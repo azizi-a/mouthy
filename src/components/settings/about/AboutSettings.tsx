@@ -72,7 +72,7 @@ export const AboutSettings: React.FC = () => {
             grouped={true}
             layout="stacked"
           >
-            <div className="text-sm text-mid-gray">
+            <div className="text-sm text-ink-2">
               {t(`settings.about.acknowledgments.${id}.details`)}
             </div>
           </SettingContainer>
