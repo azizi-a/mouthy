@@ -53,14 +53,21 @@
     var(--light-color-error) 12%,
     var(--light-color-background)
   );
+  /* Weaker than the others so the error text on it stays above 4.5:1. */
   --dark-color-error-wash: color-mix(
     in srgb,
-    var(--dark-color-error) 14%,
+    var(--dark-color-error) 8%,
     var(--dark-color-background)
   );
 
   /* Tokens that do not change between light and dark */
   --color-background-ui: #6d3bc9;
+  /* Darkened, not faded: a lighter fill drops white text under 4.5:1. */
+  --color-background-ui-hover: color-mix(
+    in srgb,
+    var(--color-background-ui),
+    black 10%
+  );
   --color-mid-gray: #808080;
 
   /* Grey steps: hints/icons, control edges, dividers, hover fill. */

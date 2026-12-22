@@ -7,6 +7,7 @@
   --color-text: var(--color-text);
   --color-background: var(--color-background);
   --color-background-ui: var(--color-background-ui);
+  --color-background-ui-hover: var(--color-background-ui-hover);
   --color-logo-primary: var(--color-logo-primary);
   --color-success: var(--color-success);
   --color-warning: var(--color-warning);
