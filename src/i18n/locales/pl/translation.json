@@ -417,7 +417,7 @@
     "dismiss": "Dismiss"
   },
   "notices": {
-    "speechFailed": "Speech failed",
+    "cannotRead": "Mouthy can't read",
     "modelMissing": "Offline voice files are missing",
     "openSettings": "Open Settings",
     "openModels": "Open Models",
