@@ -40,6 +40,7 @@
         "none": "कोई शॉर्टकट सेट नहीं है",
         "notFound": "शॉर्टकट नहीं मिला",
         "pressKeys": "बटन दबाएं...",
+        "addKey": "अब एक कुंजी और जोड़ें",
         "unbound": "Not set",
         "bindings": {
           "speak": {
@@ -370,7 +371,8 @@
     "open": "खोलें",
     "copy": "कॉपी करें",
     "clear": "मिटाएं",
-    "noOptionsFound": "कोई विकल्प नहीं मिला"
+    "noOptionsFound": "कोई विकल्प नहीं मिला",
+    "moreInformation": "More information"
   },
   "accessibility": {
     "permissionsDescription": "Mouthy needs accessibility permissions to copy the text you select.",

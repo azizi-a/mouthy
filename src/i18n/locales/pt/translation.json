@@ -40,6 +40,7 @@
         "none": "Nenhum atalho configurado",
         "notFound": "Atalho não encontrado",
         "pressKeys": "Pressione as teclas...",
+        "addKey": "Agora adicione uma tecla",
         "unbound": "Not set",
         "bindings": {
           "speak": {
@@ -370,7 +371,8 @@
     "open": "Abrir",
     "copy": "Copiar",
     "clear": "Limpar",
-    "noOptionsFound": "Nenhuma opção encontrada"
+    "noOptionsFound": "Nenhuma opção encontrada",
+    "moreInformation": "More information"
   },
   "accessibility": {
     "permissionsDescription": "Mouthy needs accessibility permissions to copy the text you select.",

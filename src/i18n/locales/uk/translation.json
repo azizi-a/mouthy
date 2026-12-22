@@ -40,6 +40,7 @@
         "none": "Скорочення не налаштовані",
         "notFound": "Скорочення не знайдено",
         "pressKeys": "Натисніть клавіші...",
+        "addKey": "Тепер додайте клавішу",
         "unbound": "Not set",
         "bindings": {
           "speak": {
@@ -370,7 +371,8 @@
     "open": "Відкрити",
     "copy": "Копіювати",
     "clear": "Очистити",
-    "noOptionsFound": "Опцій не знайдено"
+    "noOptionsFound": "Опцій не знайдено",
+    "moreInformation": "More information"
   },
   "accessibility": {
     "permissionsDescription": "Mouthy needs accessibility permissions to copy the text you select.",

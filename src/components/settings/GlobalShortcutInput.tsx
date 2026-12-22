@@ -1,10 +1,8 @@
 import React, { useEffect, useState, useRef } from "react";
 import { useTranslation } from "react-i18next";
-import {
-  getKeyName,
-  formatKeyCombination,
-  normalizeKey,
-} from "../../lib/utils/keyboard";
+import { getKeyName, MODIFIERS, normalizeKey } from "../../lib/utils/keyboard";
+import { useEscapeLayer } from "../../hooks/useEscapeLayer";
+import { ShortcutCapture, ShortcutKeysButton } from "./ShortcutKeys";
 import { ResetButton } from "../ui/ResetButton";
 import { SettingContainer } from "../ui/SettingContainer";
 import { useSettings } from "../../hooks/useSettings";
@@ -39,6 +37,8 @@ export const GlobalShortcutInput: React.FC<GlobalShortcutInputProps> = ({
 
   const bindings = getSetting("bindings") || {};
 
+  useEscapeLayer(editingShortcutId !== null, null);
+
   useEffect(() => {
     // Only add event listeners when we're in editing mode
     if (editingShortcutId === null) return;
@@ -72,6 +72,10 @@ export const GlobalShortcutInput: React.FC<GlobalShortcutInputProps> = ({
       const rawKey = getKeyName(e, osType);
       const key = normalizeKey(rawKey);
 
+      // A key already down when recording began, such as the Return that
+      // started it, is not part of the shortcut.
+      if (!keyPressed.includes(key)) return;
+
       // Remove from currently pressed keys
       setKeyPressed((prev) => prev.filter((k) => k !== key));
 
@@ -80,22 +84,9 @@ export const GlobalShortcutInput: React.FC<GlobalShortcutInputProps> = ({
       if (updatedKeyPressed.length === 0 && recordedKeys.length > 0) {
         // Create the shortcut string from all recorded keys
         // Sort keys so modifiers come first, then the main key
-        const modifiers = [
-          "ctrl",
-          "control",
-          "shift",
-          "alt",
-          "option",
-          "meta",
-          "command",
-          "cmd",
-          "super",
-          "win",
-          "windows",
-        ];
         const sortedKeys = recordedKeys.sort((a, b) => {
-          const aIsModifier = modifiers.includes(a.toLowerCase());
-          const bIsModifier = modifiers.includes(b.toLowerCase());
+          const aIsModifier = MODIFIERS.includes(a.toLowerCase());
+          const bIsModifier = MODIFIERS.includes(b.toLowerCase());
           if (aIsModifier && !bIsModifier) return -1;
           if (!aIsModifier && bIsModifier) return 1;
           return 0;
@@ -194,15 +185,6 @@ export const GlobalShortcutInput: React.FC<GlobalShortcutInputProps> = ({
     setRecordedKeys([]);
   };
 
-  // Format the current shortcut keys being recorded
-  const formatCurrentKeys = (): string => {
-    if (recordedKeys.length === 0)
-      return t("settings.general.shortcut.pressKeys");
-
-    // Use the same formatting as the display to ensure consistency
-    return formatKeyCombination(recordedKeys.join("+"), osType);
-  };
-
   // Store references to shortcut elements
   const setShortcutRef = (id: string, ref: HTMLDivElement | null) => {
     shortcutRefs.current.set(id, ref);
@@ -277,21 +259,17 @@ export const GlobalShortcutInput: React.FC<GlobalShortcutInputProps> = ({
     >
       <div className="flex items-center space-x-1">
         {editingShortcutId === shortcutId ? (
-          <div
+          <ShortcutCapture
             ref={(ref) => setShortcutRef(shortcutId, ref)}
-            className="px-2 py-1 text-sm font-semibold border border-logo-primary bg-logo-primary/30 rounded-md"
-          >
-            {formatCurrentKeys()}
-          </div>
+            partial={recordedKeys.join("+")}
+            osType={osType}
+          />
         ) : (
-          <div
-            className="px-2 py-1 text-sm font-semibold bg-wash border border-line-strong hover:bg-logo-primary/10 rounded-md cursor-pointer hover:border-logo-primary"
-            onClick={() => startRecording(shortcutId)}
-          >
-            {binding.current_binding
-              ? formatKeyCombination(binding.current_binding, osType)
-              : t("settings.general.shortcut.unbound")}
-          </div>
+          <ShortcutKeysButton
+            binding={binding.current_binding}
+            osType={osType}
+            onRecord={() => startRecording(shortcutId)}
+          />
         )}
         <ResetButton
           onClick={() =>

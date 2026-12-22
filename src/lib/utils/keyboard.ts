@@ -4,6 +4,11 @@
 
 export type OSType = "macos" | "windows" | "linux" | "unknown";
 
+/** IME boundary keydowns can have isComposing=false while keyCode is still 229. */
+export const isComposingKeyEvent = (
+  event: Pick<KeyboardEvent, "isComposing" | "keyCode">,
+): boolean => event.isComposing || event.keyCode === 229;
+
 // Shortcut parsers require compact tokens; keep display labels separate.
 const COMPOUND_KEY_DISPLAY: Record<string, string> = {
   capslock: "Caps Lock",
@@ -180,40 +185,6 @@ const capitalizeKey = (key: string): string => {
 };
 
 /**
- * Format a single key part for display.
- * Handles _left/_right suffixes and capitalizes names.
- * e.g. "shift_left" -> "Left Shift", "option" -> "Option", "space" -> "Space"
- */
-const formatKeyPart = (part: string): string => {
-  const trimmed = part.trim();
-  if (!trimmed) return "";
-
-  if (trimmed.endsWith("_left")) {
-    const name = trimmed.slice(0, -5);
-    return `Left ${capitalizeKey(name)}`;
-  }
-  if (trimmed.endsWith("_right")) {
-    const name = trimmed.slice(0, -6);
-    return `Right ${capitalizeKey(name)}`;
-  }
-
-  return capitalizeKey(trimmed);
-};
-
-/**
- * Get display-friendly key combination string for the current OS
- * Formats raw hotkey strings like "option_left+shift+space" into
- * human-readable form like "Left Option + Shift + Space"
- */
-export const formatKeyCombination = (
-  combination: string,
-  _osType: OSType,
-): string => {
-  if (!combination) return "";
-  return combination.split("+").map(formatKeyPart).join(" + ");
-};
-
-/**
  * Normalize modifier keys to handle left/right variants
  */
 export const normalizeKey = (key: string): string => {
@@ -227,3 +198,160 @@ export const normalizeKey = (key: string): string => {
   }
   return key;
 };
+
+/** Keys that only modify another: a binding needs a key besides these. */
+export const MODIFIERS = [
+  "ctrl",
+  "control",
+  "shift",
+  "alt",
+  "option",
+  "meta",
+  "command",
+  "cmd",
+  "super",
+  "win",
+  "windows",
+  "fn",
+];
+
+/** The keys in a binding, or in one still being captured ("option+space"). */
+export const bindingKeys = (binding: string | null | undefined): string[] =>
+  binding ? binding.split("+").filter(Boolean) : [];
+
+/** Only modifiers are held so far: the binding still needs a key. */
+export const isOnlyModifiers = (keys: string[]): boolean =>
+  keys.length > 0 &&
+  keys.every((k) =>
+    MODIFIERS.includes(k.toLowerCase().replace(/_(left|right)$/, "")),
+  );
+
+/** A key event handy-keys sends while recording (`handy-keys-event`). */
+export interface HandyKeysEvent {
+  modifiers: string[];
+  key: string | null;
+  is_key_down: boolean;
+  hotkey_string: string;
+}
+
+/**
+ * A shortcut being recorded through handy-keys. A combination commits on its
+ * key's release, and a modifier-only one once every modifier is up: committing
+ * on the first release saved just the modifier whenever the key event never
+ * arrived, as under macOS Secure Input (issue #1578).
+ */
+export interface HandyKeysCapture {
+  /** Keys pressed since recording began. */
+  down: string[];
+  keyed: string;
+  modifierOnly: string;
+}
+
+export const EMPTY_CAPTURE: HandyKeysCapture = {
+  down: [],
+  keyed: "",
+  modifierOnly: "",
+};
+
+/** Folds one event into the capture; `commit` is the binding to save, if any. */
+export const captureStep = (
+  capture: HandyKeysCapture,
+  event: HandyKeysEvent,
+): { capture: HandyKeysCapture; commit?: string } => {
+  const { hotkey_string, is_key_down, key, modifiers } = event;
+  if (is_key_down && hotkey_string) {
+    if (!key) return { capture: { ...capture, modifierOnly: hotkey_string } };
+    const down = capture.down.includes(key)
+      ? capture.down
+      : [...capture.down, key];
+    return { capture: { ...capture, keyed: hotkey_string, down } };
+  }
+  if (!is_key_down && key) {
+    // A key already down when recording began, such as the Return that
+    // started it, is not part of the shortcut.
+    if (!capture.down.includes(key)) return { capture };
+    return { capture, commit: capture.keyed };
+  }
+  if (
+    !is_key_down &&
+    !key &&
+    modifiers.length === 0 &&
+    !capture.keyed &&
+    capture.modifierOnly
+  )
+    return { capture, commit: capture.modifierOnly };
+  return { capture };
+};
+
+// Labels as printed on the keys.
+const MAC_KEYCAPS: Record<string, string> = {
+  option: "⌥",
+  alt: "⌥",
+  command: "⌘",
+  cmd: "⌘",
+  meta: "⌘",
+  super: "⌘",
+  ctrl: "⌃",
+  control: "⌃",
+  shift: "⇧",
+};
+const PC_KEYCAPS: Record<string, string> = {
+  alt: "Alt",
+  option: "Alt",
+  ctrl: "Ctrl",
+  control: "Ctrl",
+  shift: "Shift",
+  meta: "⊞",
+  super: "⊞",
+  command: "⊞",
+};
+// A word on every platform: Mac's ⎋ glyph is too little known.
+const WORD_KEYCAPS: Record<string, string> = {
+  escape: "Esc",
+  esc: "Esc",
+};
+// Names a screen reader says for the glyphs.
+const MAC_KEY_NAMES: Record<string, string> = {
+  option: "Option",
+  alt: "Option",
+  command: "Command",
+  cmd: "Command",
+  meta: "Command",
+  super: "Command",
+  ctrl: "Control",
+  control: "Control",
+  shift: "Shift",
+};
+const pcKeyNames = (osType: OSType): Record<string, string> => {
+  const logo = osType === "windows" ? "Windows" : "Super";
+  return { ...PC_KEYCAPS, meta: logo, super: logo, command: logo };
+};
+
+const bindingParts = (binding: string) =>
+  binding
+    .split("+")
+    .map((part) => part.trim())
+    .filter(Boolean);
+
+// handy-keys tells a key's sides apart (option_left), so a side is shown.
+const keyText = (part: string, names: Record<string, string>): string => {
+  const side = part.match(/_(left|right)$/)?.[1];
+  const key = side ? part.slice(0, -side.length - 1) : part;
+  const text = WORD_KEYCAPS[key] ?? names[key] ?? capitalizeKey(key);
+  if (!side) return text;
+  return `${side === "left" ? "Left" : "Right"} ${text}`;
+};
+
+/** "option+space" → ["⌥", "Space"] on macOS. */
+export const keycapLabels = (binding: string, osType: OSType): string[] =>
+  bindingParts(binding).map((part) =>
+    keyText(part, osType === "macos" ? MAC_KEYCAPS : PC_KEYCAPS),
+  );
+
+/** "Option Space" on macOS, "Alt + Space" elsewhere: the keys in words. */
+export const keycapLabel = (binding: string, osType: OSType): string =>
+  bindingParts(binding)
+    .map((part) =>
+      keyText(part, osType === "macos" ? MAC_KEY_NAMES : pcKeyNames(osType)),
+    )
+    .join(osType === "macos" ? " " : " + ");

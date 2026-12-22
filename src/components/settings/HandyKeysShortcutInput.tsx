@@ -1,7 +1,14 @@
 import React, { useEffect, useState, useRef, useCallback } from "react";
 import { useTranslation } from "react-i18next";
 import { listen } from "@tauri-apps/api/event";
-import { formatKeyCombination } from "../../lib/utils/keyboard";
+import {
+  captureStep,
+  EMPTY_CAPTURE,
+  type HandyKeysCapture,
+  type HandyKeysEvent,
+} from "../../lib/utils/keyboard";
+import { useEscapeLayer } from "../../hooks/useEscapeLayer";
+import { ShortcutCapture, ShortcutKeysButton } from "./ShortcutKeys";
 import { ResetButton } from "../ui/ResetButton";
 import { SettingContainer } from "../ui/SettingContainer";
 import { useSettings } from "../../hooks/useSettings";
@@ -18,13 +25,6 @@ interface HandyKeysShortcutInputProps {
   disabled?: boolean;
 }
 
-interface HandyKeysEvent {
-  modifiers: string[];
-  key: string | null;
-  is_key_down: boolean;
-  hotkey_string: string;
-}
-
 export const HandyKeysShortcutInput: React.FC<HandyKeysShortcutInputProps> = ({
   descriptionMode = "tooltip",
   grouped = false,
@@ -39,18 +39,12 @@ export const HandyKeysShortcutInput: React.FC<HandyKeysShortcutInputProps> = ({
   const [originalBinding, setOriginalBinding] = useState<string>("");
   const shortcutRef = useRef<HTMLDivElement | null>(null);
   const unlistenRef = useRef<(() => void) | null>(null);
-  // Use a ref to track currentKeys for the event handler (avoids stale closure)
-  const currentKeysRef = useRef<string>("");
-  // Track keyed vs modifier-only captures separately so a combo commits only
-  // on its key's release and a modifier-only shortcut only once every
-  // modifier is released. Committing on the *first* release (the old
-  // behavior) silently saved just the modifier whenever the key event never
-  // arrived — e.g. while macOS Secure Input is active (issue #1578).
-  const keyedShortcutRef = useRef<string>("");
-  const modifierOnlyShortcutRef = useRef<string>("");
+  const captureRef = useRef<HandyKeysCapture>(EMPTY_CAPTURE);
   const osType = useOsType();
 
   const bindings = getSetting("bindings") || {};
+
+  useEscapeLayer(isRecording, null);
 
   // Handle cancellation
   const cancelRecording = useCallback(async () => {
@@ -77,9 +71,7 @@ export const HandyKeysShortcutInput: React.FC<HandyKeysShortcutInputProps> = ({
 
     setIsRecording(false);
     setCurrentKeys("");
-    currentKeysRef.current = "";
-    keyedShortcutRef.current = "";
-    modifierOnlyShortcutRef.current = "";
+    captureRef.current = EMPTY_CAPTURE;
     setOriginalBinding("");
   }, [isRecording, originalBinding, shortcutId, updateBinding, t]);
 
@@ -121,9 +113,7 @@ export const HandyKeysShortcutInput: React.FC<HandyKeysShortcutInputProps> = ({
         await commands.stopHandyKeysRecording().catch(console.error);
         setIsRecording(false);
         setCurrentKeys("");
-        currentKeysRef.current = "";
-        keyedShortcutRef.current = "";
-        modifierOnlyShortcutRef.current = "";
+        captureRef.current = EMPTY_CAPTURE;
         setOriginalBinding("");
       };
 
@@ -132,38 +122,12 @@ export const HandyKeysShortcutInput: React.FC<HandyKeysShortcutInputProps> = ({
         async (event) => {
           if (cleanup) return;
 
-          const { hotkey_string, is_key_down, key, modifiers } = event.payload;
-
-          if (is_key_down && hotkey_string) {
-            // Update both state (for display) and refs (for release handler)
-            if (key) {
-              keyedShortcutRef.current = hotkey_string;
-            } else {
-              modifierOnlyShortcutRef.current = hotkey_string;
-            }
-            currentKeysRef.current = hotkey_string;
-            setCurrentKeys(hotkey_string);
-          } else if (!is_key_down && key) {
-            // The main key was released — commit the keyed combo. The release
-            // event's hotkey_string still contains the key, so it works even
-            // if the key-down was somehow missed. Never fall back to a
-            // modifier-only capture here: that's how bindings used to get
-            // silently overwritten with just the modifier (issue #1578).
-            const keysToCommit = keyedShortcutRef.current || hotkey_string;
-            if (keysToCommit) {
-              await commitAndStop(keysToCommit);
-            }
-          } else if (
-            !is_key_down &&
-            !key &&
-            modifiers.length === 0 &&
-            !keyedShortcutRef.current &&
-            modifierOnlyShortcutRef.current
-          ) {
-            // Every modifier released without a main key ever going down —
-            // commit as a modifier-only shortcut
-            await commitAndStop(modifierOnlyShortcutRef.current);
+          const step = captureStep(captureRef.current, event.payload);
+          captureRef.current = step.capture;
+          if (event.payload.is_key_down && event.payload.hotkey_string) {
+            setCurrentKeys(event.payload.hotkey_string);
           }
+          if (step.commit) await commitAndStop(step.commit);
         },
       );
 
@@ -239,21 +203,13 @@ export const HandyKeysShortcutInput: React.FC<HandyKeysShortcutInputProps> = ({
       }
       setIsRecording(true);
       setCurrentKeys("");
-      currentKeysRef.current = "";
-      keyedShortcutRef.current = "";
-      modifierOnlyShortcutRef.current = "";
+      captureRef.current = EMPTY_CAPTURE;
     } catch (error) {
       console.error("Failed to start recording:", error);
       toast.error(
         t("settings.general.shortcut.errors.set", { error: String(error) }),
       );
     }
-  };
-
-  // Format the current shortcut keys being recorded
-  const formatCurrentKeys = (): string => {
-    if (!currentKeys) return t("settings.general.shortcut.pressKeys");
-    return formatKeyCombination(currentKeys, osType);
   };
 
   // If still loading, show loading state
@@ -325,21 +281,17 @@ export const HandyKeysShortcutInput: React.FC<HandyKeysShortcutInputProps> = ({
     >
       <div className="flex items-center space-x-1">
         {isRecording ? (
-          <div
+          <ShortcutCapture
             ref={shortcutRef}
-            className="px-2 py-1 text-sm font-semibold border border-logo-primary bg-logo-primary/30 rounded-md"
-          >
-            {formatCurrentKeys()}
-          </div>
+            partial={currentKeys}
+            osType={osType}
+          />
         ) : (
-          <div
-            className="px-2 py-1 text-sm font-semibold bg-wash border border-line-strong hover:bg-logo-primary/10 rounded-md cursor-pointer hover:border-logo-primary"
-            onClick={startRecording}
-          >
-            {binding.current_binding
-              ? formatKeyCombination(binding.current_binding, osType)
-              : t("settings.general.shortcut.unbound")}
-          </div>
+          <ShortcutKeysButton
+            binding={binding.current_binding}
+            osType={osType}
+            onRecord={startRecording}
+          />
         )}
         <ResetButton
           onClick={() =>
