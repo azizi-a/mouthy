@@ -11,7 +11,8 @@ use super::supplement;
 use misaki_rs::lexicon::{Lexicon, PhonemeEntry};
 use misaki_rs::Language;
 
-/// Words between "read" and the verb that decides its tense.
+/// Adverbs between a word and the one before that decides its form: "has
+/// already read", "were never used to".
 const SKIPPED: &[&str] = &[
     "not",
     "already",
@@ -78,12 +79,16 @@ const PLAIN_FORM: &[&str] = &[
     "must", "to", "let", "let's", "lets", "make", "makes", "made", "help", "helps",
 ];
 
-/// Words before "used to" that make it "accustomed" ("am used to the noise").
-const BE_OR_GET: &[&str] = &[
-    "am", "is", "are", "was", "were", "be", "been", "being", "get", "gets", "got", "gotten",
-    "getting", "become", "becomes", "became", "becoming", "grow", "grows", "grew", "grown",
-    "growing",
+/// Verbs before "used to" that make it "accustomed": "get used to it".
+const GET: &[&str] = &[
+    "get", "gets", "got", "gotten", "getting", "become", "becomes", "became", "becoming", "grow",
+    "grows", "grew", "grown", "growing",
 ];
+const BE: &[&str] = &["am", "is", "are", "was", "were", "be", "been", "being"];
+/// Subjects before a form of be that make "used to" "accustomed": "we were
+/// used to it", but not "it is used to this day".
+const PERSONS: &[&str] = &["i", "you", "we", "they", "he", "she"];
+const PERSONS_BE: &[&str] = &["i'm", "you're", "we're", "they're", "he's", "she's"];
 /// Words that open a noun phrase after "used to": "used to the noise", "used to it".
 const NOUN_STARTS: &[&str] = &[
     "the",
@@ -107,6 +112,57 @@ const NOUN_STARTS: &[&str] = &[
     "us",
     "you",
     "everything",
+];
+/// Words ending in "ing" that are no "-ing" form of a verb: "used to bring".
+const NOT_GERUNDS: &[&str] = &[
+    "bring",
+    "string",
+    "ring",
+    "sing",
+    "king",
+    "thing",
+    "spring",
+    "swing",
+    "sting",
+    "cling",
+    "wing",
+    "ping",
+    "nothing",
+    "something",
+    "anything",
+    "everything",
+];
+/// Words straight before "minute" that, with a noun after it, make it "tiny":
+/// "her minute details", "in minute detail"; not "five minute", "last-minute".
+const TINY_OPENERS: &[&str] = &[
+    "the", "her", "his", "its", "their", "my", "your", "our", "in", "such", "these", "those",
+];
+/// Things that rip: "a tear in the sleeve".
+const RIPS: &[&str] = &[
+    "dress",
+    "shirt",
+    "sleeve",
+    "jeans",
+    "trousers",
+    "fabric",
+    "cloth",
+    "seam",
+    "paper",
+    "page",
+    "sail",
+    "tent",
+    "net",
+    "curtain",
+    "canvas",
+    "bag",
+    "upholstery",
+    "muscle",
+    "ligament",
+    "tendon",
+    "cartilage",
+    "meniscus",
+    "retina",
+    "skin",
 ];
 /// Nouns after which "minute" is "tiny": "minute details".
 const TINY: &[&str] = &[
@@ -287,55 +343,54 @@ fn sense(
     };
     let (next, after) = (word(n + 1), word(n + 2));
     let before = |back: usize| n.checked_sub(back).and_then(word);
-    let closes = {
-        let rest = text[spans[n].1..].trim_start();
-        rest.is_empty() || rest.starts_with(['.', ',', ';', ':', '!', '?', ')'])
-    };
     match lower[n].as_str() {
         "used" => {
             let earlier: Vec<&str> = (0..n).filter_map(word).collect();
-            let adverbs = [
-                "so",
-                "very",
-                "quite",
-                "really",
-                "pretty",
-                "completely",
-                "totally",
-            ];
-            let accustomed = earlier
-                .iter()
-                .rev()
-                .find(|w| !SKIPPED.contains(w) && !adverbs.contains(w))
-                .is_some_and(|w| {
-                    BE_OR_GET.contains(&base(w))
-                        || IS_OR_HAS.contains(w)
-                        || ["'m", "'re"].iter().any(|end| w.ends_with(end))
-                });
-            let object = after.is_some_and(|w| NOUN_STARTS.contains(&w) || w.ends_with("ing"));
+            let accustomed = match nearest(&earlier) {
+                (Some(verb), _) if GET.contains(&verb) || PERSONS_BE.contains(&verb) => true,
+                (Some(verb), Some(subject)) => {
+                    BE.contains(&base(verb)) && PERSONS.contains(&subject)
+                }
+                _ => false,
+            };
+            let gerund = |w: &str| w.len() > 4 && w.ends_with("ing") && !NOT_GERUNDS.contains(&w);
+            let object = after.is_some_and(|w| NOUN_STARTS.contains(&w) || gerund(w));
             (accustomed && next == Some("to") && object).then(|| tagged(lexicon, "used", "VBD"))?
         }
         "tear" => {
+            let ripped = |k: usize| word(k).is_some_and(|w| RIPS.contains(&w));
             let rip_in = next == Some("in")
-                && !(n + 2..n + 5).any(|k| matches!(word(k), Some("eye" | "eyes")));
+                && (matches!(after, Some("it" | "them"))
+                    || (after.is_some_and(|w| DETERMINERS.contains(&w))
+                        && (ripped(n + 3) || ripped(n + 4))));
             let wear = before(2) == Some("wear") && before(1) == Some("and");
             (rip_in || wear).then(|| tagged(lexicon, "tear", "VERB"))?
         }
-        "minute" => next
-            .is_some_and(|w| TINY.contains(&w))
-            .then(|| tagged(lexicon, "minute", "ADJ"))?,
+        "minute" => {
+            let opened = before(1).is_some_and(|w| TINY_OPENERS.contains(&w))
+                && text[spans[n - 1].1..spans[n].0].trim().is_empty();
+            (opened && next.is_some_and(|w| TINY.contains(&w)))
+                .then(|| tagged(lexicon, "minute", "ADJ"))?
+        }
         "bow" => {
-            let ship = matches!(
-                before(1),
-                Some("ship's" | "boat's" | "vessel's" | "port" | "starboard")
-            ) || (next == Some("of")
-                && after == Some("the")
-                && matches!(word(n + 3), Some("ship" | "boat" | "vessel")))
-                || (next == Some("and") && after == Some("stern"));
+            let port = before(1) == Some("port")
+                && matches!(before(2), Some("the" | "her" | "his" | "its"));
+            let ship =
+                port || matches!(
+                    before(1),
+                    Some("ship's" | "boat's" | "vessel's" | "starboard")
+                ) || (next == Some("of")
+                    && after == Some("the")
+                    && matches!(word(n + 3), Some("ship" | "boat" | "vessel")))
+                    || (next == Some("and") && after == Some("stern"));
             ship.then(|| tagged(lexicon, "bow", "VERB"))?
         }
         "lead" => {
-            let made_of = before(1) == Some("of") && (before(2) == Some("made") || closes);
+            let rest = text[spans[n].1..].trim_start();
+            let closes = rest.is_empty() || rest.starts_with(['.', ',', ';', ':', '!', '?', ')']);
+            let made_of = before(2) == Some("made")
+                && before(1) == Some("of")
+                && (closes || matches!(next, Some("and" | "or")));
             let metal = made_of || next.is_some_and(|w| METAL.contains(&w));
             metal.then(|| "lˈɛd".to_string())
         }
