@@ -4,6 +4,10 @@ All notable changes to this project are documented here. The format follows [Kee
 
 ## Unreleased
 
+### Added
+
+- A read that fails stays in sight until you dismiss it or a read plays, even with the overlay off: Settings shows it at the top of every page, with Open Models when voice files are missing, and the tray icon shows its warning badge and a line that opens Settings. The overlay's button for missing files says Open Models.
+
 ### Changed
 
 - English voices say a word by what it means in the sentence: "read" as "red" in "she read it" and "I read it yesterday" and as "reed" where nothing says past, "the live stream" and "where I live", "close the door" and "close by", and likewise use, present, record, object, wind, tear, wound and dove.
