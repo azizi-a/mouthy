@@ -8,6 +8,8 @@ import React, {
 } from "react";
 import { useTranslation } from "react-i18next";
 import { useEscapeLayer } from "@/hooks/useEscapeLayer";
+import { isComposingKeyEvent } from "@/lib/utils/keyboard";
+import { fold } from "@/lib/utils/search";
 
 export interface DropdownOption {
   value: string;
@@ -67,6 +69,8 @@ export const Dropdown: React.FC<DropdownProps> = ({
   const [above, setAbove] = useState(false);
   const [maxHeight, setMaxHeight] = useState(MAX_HEIGHT);
   const [query, setQuery] = useState("");
+  // The option the arrow keys are on; -1 for none.
+  const [active, setActive] = useState(-1);
   const dropdownRef = useRef<HTMLDivElement>(null);
   const triggerRef = useRef<HTMLButtonElement>(null);
   const menuRef = useRef<HTMLDivElement>(null);
@@ -126,12 +130,18 @@ export const Dropdown: React.FC<DropdownProps> = ({
     triggerRef.current?.focus();
   });
 
-  const needle = query.trim().toLocaleLowerCase();
+  const needle = fold(query.trim());
   const shown = needle
-    ? options.filter((option) =>
-        option.label.toLocaleLowerCase().includes(needle),
-      )
+    ? options.filter((option) => fold(option.label).includes(needle))
     : options;
+  const optionId = (index: number) => `${menuId}-${index}`;
+
+  useEffect(() => {
+    if (active >= 0)
+      document
+        .getElementById(optionId(active))
+        ?.scrollIntoView({ block: "nearest" });
+  }, [active]);
 
   const selectedOption = options.find(
     (option) => option.value === selectedValue,
@@ -142,17 +152,54 @@ export const Dropdown: React.FC<DropdownProps> = ({
     setIsOpen(false);
   };
 
+  const open = () => {
+    onOpen?.();
+    setQuery("");
+    // A filter starts with nothing picked, so Enter in it chooses nothing.
+    setActive(
+      searchPlaceholder
+        ? -1
+        : options.findIndex((option) => option.value === selectedValue),
+    );
+    setIsOpen(true);
+  };
+
   const handleToggle = () => {
     if (disabled) return;
-    if (!isOpen) {
-      onOpen?.();
-      setQuery("");
+    if (isOpen) setIsOpen(false);
+    else open();
+  };
+
+  // Arrows move through the options and Enter chooses the one they are on;
+  // Tab leaves the menu, closing it.
+  const handleKeyDown = (event: React.KeyboardEvent<HTMLDivElement>) => {
+    if (disabled || isComposingKeyEvent(event.nativeEvent)) return;
+    if (event.key === "ArrowDown" || event.key === "ArrowUp") {
+      event.preventDefault();
+      if (!isOpen) return open();
+      const enabled = shown.flatMap((option, i) =>
+        option.disabled ? [] : [i],
+      );
+      if (enabled.length === 0) return;
+      const at = enabled.indexOf(active);
+      const step = event.key === "ArrowDown" ? 1 : -1;
+      const next = at < 0 ? 0 : at + step;
+      setActive(enabled[Math.min(Math.max(next, 0), enabled.length - 1)]);
+    } else if (event.key === "Enter" && isOpen && shown[active]) {
+      event.preventDefault();
+      handleSelect(shown[active].value);
+      triggerRef.current?.focus();
+    } else if (event.key === "Tab" && isOpen) {
+      setIsOpen(false);
     }
-    setIsOpen(!isOpen);
   };
 
   return (
-    <div className={`relative ${className}`} ref={dropdownRef}>
+    <div
+      className={`relative ${className}`}
+      ref={dropdownRef}
+      onKeyDown={handleKeyDown}
+    >
       <button
         type="button"
         ref={triggerRef}
@@ -168,6 +215,11 @@ export const Dropdown: React.FC<DropdownProps> = ({
         aria-haspopup="listbox"
         aria-expanded={isOpen}
         aria-controls={isOpen ? menuId : undefined}
+        aria-activedescendant={
+          isOpen && !searchPlaceholder && active >= 0
+            ? optionId(active)
+            : undefined
+        }
       >
         <span className="truncate">{selectedOption?.label || placeholder}</span>
         <svg
@@ -193,16 +245,21 @@ export const Dropdown: React.FC<DropdownProps> = ({
           }`}
         >
           {searchPlaceholder && (
-            // Filters as it changes and selects nothing, so Enter and an
-            // input method's own keys need no handling; Escape closes.
             <input
               ref={filterRef}
               type="text"
+              role="combobox"
               value={query}
-              onChange={(event) => setQuery(event.target.value)}
+              onChange={(event) => {
+                setQuery(event.target.value);
+                setActive(-1);
+              }}
               placeholder={searchPlaceholder}
               aria-label={searchPlaceholder}
+              aria-expanded={true}
+              aria-autocomplete="list"
               aria-controls={menuId}
+              aria-activedescendant={active >= 0 ? optionId(active) : undefined}
               spellCheck={false}
               className="mb-1 w-full shrink-0 rounded-md border border-line bg-wash px-2 py-1 text-sm focus:outline-none focus:border-logo-primary"
             />
@@ -218,17 +275,23 @@ export const Dropdown: React.FC<DropdownProps> = ({
                 {t("common.noOptionsFound")}
               </div>
             ) : (
-              shown.map((option) => {
+              shown.map((option, index) => {
                 const isChosen = selectedValue === option.value;
+                const isActive = index === active;
                 return (
                   <button
                     key={option.value}
+                    id={optionId(index)}
                     type="button"
                     role="option"
                     aria-selected={isChosen}
+                    // Reached by the arrow keys, not Tab.
+                    tabIndex={-1}
                     className={`flex w-full items-center gap-2 rounded-md px-2 text-sm text-start transition-colors duration-150 ${
                       option.description ? "py-2" : "py-1.5"
-                    } ${isChosen ? "bg-logo-primary/15" : "hover:bg-wash"} ${
+                    } ${isChosen ? "bg-logo-primary/15" : isActive ? "bg-wash" : "hover:bg-wash"} ${
+                      isActive ? "ring-1 ring-inset ring-logo-primary" : ""
+                    } ${
                       option.disabled ? "opacity-50 cursor-not-allowed" : ""
                     }`}
                     onClick={() => handleSelect(option.value)}
