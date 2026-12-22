@@ -277,6 +277,7 @@ pub(crate) fn files_changed(app: &AppHandle) {
         warn!("Failed to report a model file change: {e}");
     }
     crate::actions::recheck_missing_files(app);
+    crate::tray::refresh_voice_menu(app);
 }
 
 async fn run_download(

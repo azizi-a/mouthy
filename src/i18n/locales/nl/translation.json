@@ -4,6 +4,8 @@
     "quit": "Afsluiten",
     "speakSelection": "Speak Selection",
     "stop": "Stop",
+    "voice": "Voice",
+    "readAsEnglish": "Read as English",
     "secureInputWarning": "⚠ Sneltoetsen geblokkeerd door Secure Input",
     "readFailed": "⚠ The last read failed"
   },

@@ -4,6 +4,8 @@
     "quit": "Quitter",
     "speakSelection": "Speak Selection",
     "stop": "Stop",
+    "voice": "Voice",
+    "readAsEnglish": "Read as English",
     "secureInputWarning": "⚠ Raccourcis bloqués par Secure Input",
     "readFailed": "⚠ The last read failed"
   },

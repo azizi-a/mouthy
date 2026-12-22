@@ -4,6 +4,8 @@
     "quit": "Sair",
     "speakSelection": "Speak Selection",
     "stop": "Stop",
+    "voice": "Voice",
+    "readAsEnglish": "Read as English",
     "secureInputWarning": "⚠ Atalhos bloqueados pelo Secure Input",
     "readFailed": "⚠ The last read failed"
   },

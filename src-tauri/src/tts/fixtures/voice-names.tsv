@@ -1,0 +1,63 @@
+# How a voice id is shown, for voiceName.ts and catalog::display_name alike.
+# id	name	language (- for none)	catalog: a catalog voice; shared: another catalog voice has its name
+bf_alice	Alice	britishEnglish	catalog
+bf_emma	Emma	britishEnglish	catalog
+bf_isabella	Isabella	britishEnglish	catalog
+bf_lily	Lily	britishEnglish	catalog
+bm_daniel	Daniel	britishEnglish	catalog
+bm_fable	Fable	britishEnglish	catalog
+bm_george	George	britishEnglish	catalog
+bm_lewis	Lewis	britishEnglish	catalog
+af_alloy	Alloy	americanEnglish	catalog
+af_aoede	Aoede	americanEnglish	catalog
+af_bella	Bella	americanEnglish	catalog
+af_heart	Heart	americanEnglish	catalog
+af_jessica	Jessica	americanEnglish	catalog
+af_kore	Kore	americanEnglish	catalog
+af_nicole	Nicole	americanEnglish	catalog
+af_nova	Nova	americanEnglish	catalog
+af_river	River	americanEnglish	catalog
+af_sarah	Sarah	americanEnglish	catalog
+af_sky	Sky	americanEnglish	catalog
+am_adam	Adam	americanEnglish	catalog
+am_echo	Echo	americanEnglish	catalog
+am_eric	Eric	americanEnglish	catalog
+am_fenrir	Fenrir	americanEnglish	catalog
+am_liam	Liam	americanEnglish	catalog
+am_michael	Michael	americanEnglish	catalog
+am_onyx	Onyx	americanEnglish	catalog
+am_puck	Puck	americanEnglish	catalog
+am_santa	Santa	americanEnglish	catalog shared
+jf_alpha	Alpha	japanese	catalog shared
+jf_gongitsune	Gongitsune	japanese	catalog
+jf_nezumi	Nezumi	japanese	catalog
+jf_tebukuro	Tebukuro	japanese	catalog
+jm_kumo	Kumo	japanese	catalog
+zf_xiaobei	Xiaobei	mandarin	catalog
+zf_xiaoni	Xiaoni	mandarin	catalog
+zf_xiaoxiao	Xiaoxiao	mandarin	catalog
+zf_xiaoyi	Xiaoyi	mandarin	catalog
+zm_yunjian	Yunjian	mandarin	catalog
+zm_yunxi	Yunxi	mandarin	catalog
+zm_yunxia	Yunxia	mandarin	catalog
+zm_yunyang	Yunyang	mandarin	catalog
+ef_dora	Dora	spanish	catalog shared
+em_alex	Alex	spanish	catalog shared
+em_santa	Santa	spanish	catalog shared
+ff_siwis	Siwis	french	catalog
+hf_alpha	Alpha	hindi	catalog shared
+hf_beta	Beta	hindi	catalog
+hm_omega	Omega	hindi	catalog
+hm_psi	Psi	hindi	catalog
+if_sara	Sara	italian	catalog
+im_nicola	Nicola	italian	catalog
+pf_dora	Dora	brazilianPortuguese	catalog shared
+pm_alex	Alex	brazilianPortuguese	catalog shared
+pm_santa	Santa	brazilianPortuguese	catalog shared
+BF_EMMA	BF_EMMA	-	
+af-heart	af-heart	-	
+en-us-amy	en-us-amy	-	
+bm_lewis(70)+bm_george(30)	bm_lewis(70)+bm_george(30)	britishEnglish	
+bf_	bf_	britishEnglish	
+xf_name	Name	-	
+my_voice	my_voice	-	

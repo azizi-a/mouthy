@@ -4,6 +4,8 @@
     "quit": "終了",
     "speakSelection": "Speak Selection",
     "stop": "Stop",
+    "voice": "Voice",
+    "readAsEnglish": "Read as English",
     "secureInputWarning": "⚠ Secure Input でショートカットがブロック中",
     "readFailed": "⚠ The last read failed"
   },

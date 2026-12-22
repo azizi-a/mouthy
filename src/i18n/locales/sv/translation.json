@@ -4,6 +4,8 @@
     "quit": "Avsluta",
     "speakSelection": "Speak Selection",
     "stop": "Stop",
+    "voice": "Voice",
+    "readAsEnglish": "Read as English",
     "secureInputWarning": "⚠ Kortkommandon blockeras av Secure Input",
     "readFailed": "⚠ The last read failed"
   },

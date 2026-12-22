@@ -4,6 +4,8 @@
     "quit": "יציאה",
     "speakSelection": "Speak Selection",
     "stop": "Stop",
+    "voice": "Voice",
+    "readAsEnglish": "Read as English",
     "secureInputWarning": "⚠ קיצורי המקשים חסומים על ידי Secure Input",
     "readFailed": "⚠ The last read failed"
   },

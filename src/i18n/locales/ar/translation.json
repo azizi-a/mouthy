@@ -4,6 +4,8 @@
     "quit": "إنهاء",
     "speakSelection": "Speak Selection",
     "stop": "Stop",
+    "voice": "Voice",
+    "readAsEnglish": "Read as English",
     "secureInputWarning": "⚠ الاختصارات محجوبة بواسطة Secure Input",
     "readFailed": "⚠ The last read failed"
   },

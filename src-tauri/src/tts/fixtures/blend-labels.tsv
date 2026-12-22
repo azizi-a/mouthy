@@ -1,0 +1,11 @@
+# A blend's line as Settings and the tray word it, with every catalog voice on offer.
+# voice setting	shares the backend sends Settings (JSON)	voices
+bm_lewis(70)+bm_george(30)	bm_lewis 0.7, bm_george 0.3	Lewis 70% + George 30%
+bm_lewis(75)+bm_george(25)	bm_lewis 0.75, bm_george 0.25	Lewis 75% + George 25%
+bm_lewis+bm_george(2)	bm_lewis 0.33333334, bm_george 0.6666667	Lewis 33% + George 67%
+bm_lewis+bm_george+bf_emma	bm_lewis 0.33333334, bm_george 0.33333334, bf_emma 0.33333334	Lewis 34% + George 33% + Emma 33%
+bm_lewis(33)+bm_george(33)+bf_emma(34)	bm_lewis 0.33, bm_george 0.33, bf_emma 0.34	Lewis 33% + George 33% + Emma 34%
+af_heart+af_bella+af_nova+af_sky	af_heart 0.25, af_bella 0.25, af_nova 0.25, af_sky 0.25	Heart 25% + Bella 25% + Nova 25% + Sky 25%
+bm_lewis+bm_lewis	bm_lewis 0.5, bm_lewis 0.5	Lewis 100%
+ef_dora+pf_dora	ef_dora 0.5, pf_dora 0.5	Dora (Spanish) 50% + Dora (Brazilian Portuguese) 50%
+am_santa(2)+bf_emma	am_santa 0.6666667, bf_emma 0.33333334	Santa (American English) 67% + Emma 33%

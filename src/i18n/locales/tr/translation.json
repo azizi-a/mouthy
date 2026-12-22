@@ -4,6 +4,8 @@
     "quit": "Çıkış",
     "speakSelection": "Speak Selection",
     "stop": "Stop",
+    "voice": "Voice",
+    "readAsEnglish": "Read as English",
     "secureInputWarning": "⚠ Kısayollar Secure Input tarafından engelleniyor",
     "readFailed": "⚠ The last read failed"
   },

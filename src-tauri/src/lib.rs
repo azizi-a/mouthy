@@ -231,7 +231,7 @@ fn initialize_core_logic(app_handle: &AppHandle) {
         "quit" => {
             app.exit(0);
         }
-        _ => {}
+        other => tray::voice_menu_clicked(app, other),
     });
     // Building it panics when no appindicator library loads, as on a Linux
     // desktop without one. Mouthy runs on without a tray; launching it again
@@ -252,7 +252,7 @@ fn initialize_core_logic(app_handle: &AppHandle) {
     }
 
     // Initialize tray menu with idle state
-    tray::update_tray_menu(app_handle);
+    tray::refresh_voice_menu(app_handle);
 
     // Apply show_tray_icon setting
     let settings = settings::get_settings(app_handle);

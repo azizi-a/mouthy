@@ -1039,6 +1039,15 @@ fn sentences_for(text: &str, backend: &tts::Backend) -> Vec<tts::text::Chunk> {
 }
 
 /// The backend a request will use, or the notice to show instead.
+/// Shows why the settings voice cannot read, as a read would, after the tray
+/// changed it with no Settings page in sight to say so.
+pub(crate) fn show_if_unreadable(app: &AppHandle) {
+    let settings = settings::get_settings(app);
+    if let Err(view) = speech_backend(app, &settings, &settings.tts_voice, settings.tts_language) {
+        overlay::show_overlay(app, view);
+    }
+}
+
 fn speech_backend(
     app: &AppHandle,
     settings: &AppSettings,

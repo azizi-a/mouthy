@@ -4,6 +4,8 @@
     "quit": "Вийти",
     "speakSelection": "Speak Selection",
     "stop": "Stop",
+    "voice": "Voice",
+    "readAsEnglish": "Read as English",
     "secureInputWarning": "⚠ Комбінації клавіш заблоковано Secure Input",
     "readFailed": "⚠ The last read failed"
   },
