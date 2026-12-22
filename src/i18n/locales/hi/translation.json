@@ -4,7 +4,8 @@
     "quit": "बाहर निकलें",
     "speakSelection": "Speak Selection",
     "stop": "Stop",
-    "secureInputWarning": "⚠ Secure Input ने शॉर्टकट ब्लॉक किए हैं"
+    "secureInputWarning": "⚠ Secure Input ने शॉर्टकट ब्लॉक किए हैं",
+    "readFailed": "⚠ The last read failed"
   },
   "sidebar": {
     "general": "सामान्य",

@@ -4,7 +4,8 @@
     "quit": "Afslut",
     "speakSelection": "Speak Selection",
     "stop": "Stop",
-    "secureInputWarning": "⚠ Genveje blokeret af Secure Input"
+    "secureInputWarning": "⚠ Genveje blokeret af Secure Input",
+    "readFailed": "⚠ The last read failed"
   },
   "sidebar": {
     "general": "Generelt",

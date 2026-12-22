@@ -4,7 +4,8 @@
     "quit": "終了",
     "speakSelection": "Speak Selection",
     "stop": "Stop",
-    "secureInputWarning": "⚠ Secure Input でショートカットがブロック中"
+    "secureInputWarning": "⚠ Secure Input でショートカットがブロック中",
+    "readFailed": "⚠ The last read failed"
   },
   "sidebar": {
     "general": "一般",

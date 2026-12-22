@@ -21,7 +21,7 @@
 //! icon/menu/tooltip, so those must only ever be set through the applier.
 
 use crate::settings;
-use crate::tray_i18n::get_tray_translations;
+use crate::tray_i18n::{get_tray_translations, TrayStrings};
 use log::{debug, error, info, trace, warn};
 use std::collections::HashMap;
 use std::path::PathBuf;
@@ -50,8 +50,19 @@ impl TrayIconState {
 #[derive(Clone, Debug, PartialEq, Eq)]
 struct MenuInputs {
     busy: bool,
-    warning: bool,
+    /// Shortcuts are blocked (macOS Secure Input).
+    secure_input: bool,
+    /// A read failed and its notice is still up.
+    read_failed: bool,
     locale: String,
+}
+
+impl MenuInputs {
+    /// One badge stands for every line under the version, so it goes only
+    /// when the last of them does.
+    fn badge(&self) -> bool {
+        self.secure_input || self.read_failed
+    }
 }
 
 /// Complete description of what the tray should look like.
@@ -226,8 +237,8 @@ fn config_value<'a>(text: &'a str, group: &str, key: &str) -> Option<&'a str> {
 /// Gets the appropriate icon path for the given theme and state.
 ///
 /// `warning` overlays a badge on the idle icon while keyboard shortcuts are
-/// blocked (macOS Secure Input); the speaking icon is kept so in-flight
-/// activity stays recognizable.
+/// blocked (macOS Secure Input) or a failed read's notice is up; the speaking
+/// icon is kept so in-flight activity stays recognizable.
 pub fn get_icon_path(theme: AppTheme, state: TrayIconState, warning: bool) -> &'static str {
     if warning && state == TrayIconState::Idle {
         return match theme {
@@ -251,7 +262,8 @@ pub fn set_tray_state(app: &AppHandle, state: TrayIconState) {
 }
 
 /// Re-syncs the tray after something other than the speaking state changed
-/// (theme, Secure Input warning). The speaking state itself is preserved.
+/// (theme, Secure Input warning, notice). The speaking state itself is
+/// preserved.
 pub fn refresh_tray_icon(app: &AppHandle) {
     sync_tray(app);
 }
@@ -266,9 +278,9 @@ pub fn update_tray_menu(app: &AppHandle) {
 /// thread (or lets an already-pending apply pick it up). Never blocks on the
 /// main thread.
 ///
-/// The snapshot (settings, Secure Input state) is computed on the *calling*
-/// thread on purpose: the main-thread applier must not take locks that a
-/// worker may hold across slow work (see cjpais/Handy#1716).
+/// The snapshot (settings, Secure Input state, notice) is computed on the
+/// *calling* thread on purpose: the main-thread applier must not take locks
+/// that a worker may hold across slow work (see cjpais/Handy#1716).
 pub fn sync_tray(app: &AppHandle) {
     sync_tray_with(app, |_| {});
 }
@@ -342,16 +354,22 @@ fn sync_tray_with(app: &AppHandle, update: impl FnOnce(&mut TrayInner)) {
 
 fn compute_desired(app: &AppHandle, icon_state: TrayIconState) -> TrayDesired {
     let settings = settings::get_settings(app);
-    let theme = get_current_theme(app);
-    let warning = crate::secure_input::tray_warning_active(app);
-
-    TrayDesired {
-        icon_path: get_icon_path(theme, icon_state, warning),
-        menu: MenuInputs {
+    desired(
+        get_current_theme(app),
+        icon_state,
+        MenuInputs {
             busy: icon_state.is_busy(),
-            warning,
+            secure_input: crate::secure_input::tray_warning_active(app),
+            read_failed: crate::overlay::has_notice(app),
             locale: settings.app_language,
         },
+    )
+}
+
+fn desired(theme: AppTheme, icon_state: TrayIconState, menu: MenuInputs) -> TrayDesired {
+    TrayDesired {
+        icon_path: get_icon_path(theme, icon_state, menu.badge()),
+        menu,
     }
 }
 
@@ -468,31 +486,33 @@ fn version_label() -> String {
     }
 }
 
+/// The lines under the version, each opening Settings, where the full story
+/// is: a failed read first, as reading again may fix it, then blocked
+/// shortcuts (macOS Secure Input). A locale that lacks a key gets the English
+/// string rather than a blank item (build.rs emits "" for missing keys).
+fn warning_lines(inputs: &MenuInputs, strings: &TrayStrings) -> Vec<(&'static str, String)> {
+    let english = get_tray_translations(Some("en".to_string()));
+    let label = |own: &str, english: &str| if own.is_empty() { english } else { own }.to_string();
+    let mut lines = Vec::new();
+    if inputs.read_failed {
+        lines.push((
+            "read_failed",
+            label(&strings.read_failed, &english.read_failed),
+        ));
+    }
+    if inputs.secure_input {
+        lines.push((
+            "secure_input_warning",
+            label(&strings.secure_input_warning, &english.secure_input_warning),
+        ));
+    }
+    lines
+}
+
 /// Builds the tray menu and tooltip for the given inputs. Pure with respect
 /// to app state: everything it depends on is in `inputs`.
 fn build_menu(app: &AppHandle, inputs: &MenuInputs) -> tauri::Result<(Menu<tauri::Wry>, String)> {
     let strings = get_tray_translations(Some(inputs.locale.clone()));
-
-    // Secure Input warning entry (macOS): clicking opens the settings window
-    // where the full warning banner explains the situation. Locales that
-    // haven't translated the key yet get the English string rather than a
-    // blank menu item (build.rs emits "" for missing keys).
-    let secure_input_warning = if inputs.warning {
-        let label = if strings.secure_input_warning.is_empty() {
-            get_tray_translations(Some("en".to_string())).secure_input_warning
-        } else {
-            strings.secure_input_warning.clone()
-        };
-        Some(MenuItem::with_id(
-            app,
-            "secure_input_warning",
-            &label,
-            true,
-            None::<&str>,
-        )?)
-    } else {
-        None
-    };
 
     // Platform-specific accelerators
     #[cfg(target_os = "macos")]
@@ -535,13 +555,17 @@ fn build_menu(app: &AppHandle, inputs: &MenuInputs) -> tauri::Result<(Menu<tauri
         ],
     )?;
 
-    // The menu starts with [version, separator, ...]; slot the warning in
-    // right below the version line so it's the first actionable thing seen.
+    // The menu starts with [version, separator, ...]; slot the warnings in
+    // right below the version line so they're the first actionable thing seen.
     let mut tooltip = version_label;
-    if let Some(warning_item) = secure_input_warning {
-        menu.insert(&warning_item, 2)?;
-        menu.insert(&separator()?, 3)?;
-        tooltip = format!("{} — {}", tooltip, warning_item.text().unwrap_or_default());
+    let lines = warning_lines(inputs, &strings);
+    for (at, (id, label)) in lines.iter().enumerate() {
+        let item = MenuItem::with_id(app, *id, label, true, None::<&str>)?;
+        menu.insert(&item, 2 + at)?;
+        tooltip = format!("{tooltip} — {label}");
+    }
+    if !lines.is_empty() {
+        menu.insert(&separator()?, 2 + lines.len())?;
     }
 
     Ok((menu, tooltip))
@@ -586,15 +610,117 @@ pub fn recreate_tray_icon(app: &AppHandle) {
 #[cfg(test)]
 mod tests {
     use super::{
-        get_icon_path, load_tray_icon, plasma_panel_theme, AppTheme, MenuInputs, TrayIconState,
+        desired, get_icon_path, load_tray_icon, plasma_panel_theme, warning_lines, AppTheme,
+        MenuInputs, TrayIconState,
     };
+    use crate::overlay::{Notice, OverlayView};
+    use crate::tray_i18n::{get_tray_translations, TRANSLATIONS};
 
     fn inputs(busy: bool) -> MenuInputs {
         MenuInputs {
             busy,
-            warning: false,
+            secure_input: false,
+            read_failed: false,
             locale: "en".to_string(),
         }
+    }
+
+    /// The idle icon and the ids of the lines under the version.
+    fn shown(secure_input: bool, notice: &Notice) -> (&'static str, Vec<&'static str>) {
+        let menu = MenuInputs {
+            secure_input,
+            read_failed: notice.is_full(),
+            ..inputs(false)
+        };
+        let lines = warning_lines(&menu, &get_tray_translations(Some("en".into())));
+        (
+            desired(AppTheme::Dark, TrayIconState::Idle, menu).icon_path,
+            lines.into_iter().map(|(id, _)| id).collect(),
+        )
+    }
+
+    #[test]
+    fn the_badge_stays_until_both_secure_input_and_the_notice_are_gone() {
+        #[derive(Clone, Copy, Debug)]
+        enum Step {
+            SecureInputOn,
+            SecureInputOff,
+            NoticeKept,
+            NoticeCleared,
+        }
+        use Step::*;
+        // Every order in which each comes on before it goes off.
+        let orders = [
+            [SecureInputOn, SecureInputOff, NoticeKept, NoticeCleared],
+            [SecureInputOn, NoticeKept, SecureInputOff, NoticeCleared],
+            [SecureInputOn, NoticeKept, NoticeCleared, SecureInputOff],
+            [NoticeKept, SecureInputOn, SecureInputOff, NoticeCleared],
+            [NoticeKept, SecureInputOn, NoticeCleared, SecureInputOff],
+            [NoticeKept, NoticeCleared, SecureInputOn, SecureInputOff],
+        ];
+        let failure = OverlayView::Error {
+            message: "Could not reach the server".into(),
+        };
+        for order in orders {
+            let notice = Notice::default();
+            let mut secure_input = false;
+            for step in order {
+                match step {
+                    SecureInputOn => secure_input = true,
+                    SecureInputOff => secure_input = false,
+                    NoticeKept => assert!(notice.keep(&failure)),
+                    NoticeCleared => assert!(notice.clear()),
+                }
+                let (icon, lines) = shown(secure_input, &notice);
+                let mut expected = Vec::new();
+                if notice.is_full() {
+                    expected.push("read_failed");
+                }
+                if secure_input {
+                    expected.push("secure_input_warning");
+                }
+                let badge = secure_input || notice.is_full();
+                assert_eq!(
+                    icon,
+                    if badge {
+                        "resources/tray_idle_warning.png"
+                    } else {
+                        "resources/tray_idle.png"
+                    },
+                    "{order:?} after {step:?}"
+                );
+                assert_eq!(lines, expected, "{order:?} after {step:?}");
+            }
+        }
+    }
+
+    #[test]
+    fn every_locale_names_a_failed_read_in_the_tray() {
+        let menu = MenuInputs {
+            read_failed: true,
+            ..inputs(false)
+        };
+        for (locale, strings) in TRANSLATIONS.iter() {
+            // build.rs writes "" for a key a locale lacks.
+            assert!(!strings.read_failed.is_empty(), "{locale}");
+            assert_eq!(
+                warning_lines(&menu, strings),
+                [("read_failed", strings.read_failed.clone())],
+                "{locale}"
+            );
+        }
+    }
+
+    #[test]
+    fn speaking_keeps_its_icon_over_a_notice() {
+        let menu = MenuInputs {
+            read_failed: true,
+            ..inputs(true)
+        };
+        assert_eq!(
+            desired(AppTheme::Light, TrayIconState::Speaking, menu).icon_path,
+            "resources/tray_speaking_dark.png"
+        );
     }
 
     #[test]

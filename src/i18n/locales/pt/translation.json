@@ -4,7 +4,8 @@
     "quit": "Sair",
     "speakSelection": "Speak Selection",
     "stop": "Stop",
-    "secureInputWarning": "⚠ Atalhos bloqueados pelo Secure Input"
+    "secureInputWarning": "⚠ Atalhos bloqueados pelo Secure Input",
+    "readFailed": "⚠ The last read failed"
   },
   "sidebar": {
     "general": "Geral",

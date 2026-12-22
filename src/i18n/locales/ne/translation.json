@@ -4,7 +4,8 @@
     "quit": "बाहिर निस्कनुहोस्",
     "speakSelection": "Speak Selection",
     "stop": "Stop",
-    "secureInputWarning": "⚠ Secure Input ले सर्टकटहरू रोकेको छ"
+    "secureInputWarning": "⚠ Secure Input ले सर्टकटहरू रोकेको छ",
+    "readFailed": "⚠ The last read failed"
   },
   "sidebar": {
     "general": "सामान्य",

@@ -4,7 +4,8 @@
     "quit": "إنهاء",
     "speakSelection": "Speak Selection",
     "stop": "Stop",
-    "secureInputWarning": "⚠ الاختصارات محجوبة بواسطة Secure Input"
+    "secureInputWarning": "⚠ الاختصارات محجوبة بواسطة Secure Input",
+    "readFailed": "⚠ The last read failed"
   },
   "sidebar": {
     "general": "عام",

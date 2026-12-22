@@ -4,7 +4,8 @@
     "quit": "Avsluta",
     "speakSelection": "Speak Selection",
     "stop": "Stop",
-    "secureInputWarning": "⚠ Kortkommandon blockeras av Secure Input"
+    "secureInputWarning": "⚠ Kortkommandon blockeras av Secure Input",
+    "readFailed": "⚠ The last read failed"
   },
   "sidebar": {
     "general": "Allmänt",

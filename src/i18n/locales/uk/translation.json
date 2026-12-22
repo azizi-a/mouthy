@@ -4,7 +4,8 @@
     "quit": "Вийти",
     "speakSelection": "Speak Selection",
     "stop": "Stop",
-    "secureInputWarning": "⚠ Комбінації клавіш заблоковано Secure Input"
+    "secureInputWarning": "⚠ Комбінації клавіш заблоковано Secure Input",
+    "readFailed": "⚠ The last read failed"
   },
   "sidebar": {
     "general": "Загальні",

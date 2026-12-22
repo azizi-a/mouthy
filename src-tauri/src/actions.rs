@@ -937,6 +937,8 @@ fn speaking_on_main(app: &AppHandle, stop: &Arc<AtomicBool>) {
     };
     let input = owner_input(&state.lock(), stop);
     if let Some(input) = input {
+        // Audio plays, so whatever made an earlier read fail is fixed.
+        overlay::clear_notice(app);
         emit_speech_state(app, SessionPhase::Speaking, input, None);
     }
 }
@@ -2631,6 +2633,49 @@ mod tests {
             || reported = true,
         );
         assert!(!reported, "nothing was queued, so nothing is reported");
+    }
+
+    #[test]
+    fn a_notice_lasts_until_the_current_read_plays_audio() {
+        let notice = overlay::Notice::default();
+        notice.keep(&OverlayView::ModelMissing);
+        let stop = Arc::new(AtomicBool::new(false));
+        let current = Some(Session::new(stop.clone(), None, Input::Selection));
+        // What `speaking_on_main` does with the app's notice.
+        let first_audio = |of: &Arc<AtomicBool>| {
+            if owner_input(&current, of).is_some() {
+                notice.clear();
+            }
+        };
+
+        first_audio(&Arc::new(AtomicBool::new(false)));
+        assert!(
+            notice.is_full(),
+            "a replaced session's audio clears nothing"
+        );
+
+        let (player, _output) = Player::new();
+        let (tx, rx) = mpsc::sync_channel::<Chunk>(READ_AHEAD);
+        tx.send(Err("server error".into())).unwrap();
+        play_chunks(&player, &rx, &stop, Instant::now(), || first_audio(&stop));
+        assert!(notice.is_full(), "a read that failed before any audio");
+
+        let (player, _output) = Player::new();
+        let (tx, rx) = mpsc::sync_channel::<Chunk>(READ_AHEAD);
+        tx.send(Ok(vec![0; 480])).unwrap();
+        let (player_ref, stop_ref, notice_ref) = (&player, &stop, &notice);
+        thread::scope(|scope| {
+            let _release = StopOnDrop(stop_ref);
+            let playback = scope.spawn(move || {
+                play_chunks(player_ref, &rx, stop_ref, Instant::now(), || {
+                    first_audio(stop_ref)
+                })
+            });
+            thread::sleep(PLAYBACK_POLL * 10);
+            assert!(!notice_ref.is_full(), "the first audio clears it");
+            stop_ref.store(true, Ordering::SeqCst);
+            assert_eq!(playback.join().unwrap(), PlaybackEnd::Done);
+        });
     }
 
     #[test]

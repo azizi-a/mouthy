@@ -4,7 +4,8 @@
     "quit": "Esci",
     "speakSelection": "Speak Selection",
     "stop": "Stop",
-    "secureInputWarning": "⚠ Scorciatoie bloccate da Secure Input"
+    "secureInputWarning": "⚠ Scorciatoie bloccate da Secure Input",
+    "readFailed": "⚠ The last read failed"
   },
   "sidebar": {
     "general": "Generale",

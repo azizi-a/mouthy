@@ -4,7 +4,8 @@
     "quit": "Thoát",
     "speakSelection": "Speak Selection",
     "stop": "Stop",
-    "secureInputWarning": "⚠ Phím tắt bị Secure Input chặn"
+    "secureInputWarning": "⚠ Phím tắt bị Secure Input chặn",
+    "readFailed": "⚠ The last read failed"
   },
   "sidebar": {
     "general": "Chung",

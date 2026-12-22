@@ -4,7 +4,8 @@
     "quit": "Çıkış",
     "speakSelection": "Speak Selection",
     "stop": "Stop",
-    "secureInputWarning": "⚠ Kısayollar Secure Input tarafından engelleniyor"
+    "secureInputWarning": "⚠ Kısayollar Secure Input tarafından engelleniyor",
+    "readFailed": "⚠ The last read failed"
   },
   "sidebar": {
     "general": "Genel",

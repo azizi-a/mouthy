@@ -218,8 +218,8 @@ fn initialize_core_logic(app_handle: &AppHandle) {
         "settings" => {
             show_main_window(app);
         }
-        "secure_input_warning" => {
-            // Full explanation lives in the settings-window banner
+        "secure_input_warning" | "read_failed" => {
+            // Full explanation lives in the settings-window banners
             show_main_window(app);
         }
         "speak_selection" => {
@@ -358,6 +358,8 @@ pub fn run(cli_args: CliArgs) {
         shortcut::handy_keys::stop_handy_keys_recording,
         secure_input::get_secure_input_status,
         secure_input::run_keyboard_diagnostic,
+        overlay::get_notice,
+        overlay::dismiss_notice,
         show_main_window_command,
         commands::stop_speaking,
         commands::preview_voice,
@@ -454,6 +456,7 @@ pub fn run(cli_args: CliArgs) {
         ))
         .manage(cli_args.clone())
         .manage(commands::models::ModelDownloads::default())
+        .manage(overlay::Notice::default())
         .setup(move |app| {
             // Only used on Windows, to disable WebView2 browser accelerators.
             #[cfg_attr(not(target_os = "windows"), allow(unused_variables))]

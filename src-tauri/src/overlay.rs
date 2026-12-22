@@ -1,8 +1,11 @@
 use crate::input;
 use crate::settings;
 use crate::settings::{OverlayPosition, OverlayStyle};
+use crate::tray;
 use serde::Serialize;
+use specta::Type;
 use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::{Mutex, MutexGuard, PoisonError};
 use std::time::Duration;
 use tauri::{AppHandle, Emitter, Manager, PhysicalPosition, PhysicalSize};
 
@@ -509,8 +512,9 @@ fn prevent_activation(panel: &tauri_nspanel::NSPanel) {
     }
 }
 
-/// What the overlay shows, sent as the `show-overlay` payload.
-#[derive(Debug, Serialize)]
+/// What the overlay shows, sent as the `show-overlay` payload. A failure is
+/// also kept as the notice.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Type)]
 #[serde(tag = "kind", rename_all = "kebab-case")]
 pub enum OverlayView {
     Speaking,
@@ -537,6 +541,106 @@ impl OverlayView {
             OverlayView::Error { .. } | OverlayView::ModelMissing => Some(Duration::from_secs(6)),
         }
     }
+
+    /// A read that failed, as against a quick notice such as "Nothing selected".
+    fn is_failure(&self) -> bool {
+        matches!(self, OverlayView::Error { .. } | OverlayView::ModelMissing)
+    }
+}
+
+/// The last failure shown, until it is dismissed or a read plays audio. With
+/// the overlay off or out of sight, Settings and the tray show it from here.
+#[derive(Default)]
+pub struct Notice(Mutex<Option<OverlayView>>);
+
+impl Notice {
+    fn lock(&self) -> MutexGuard<'_, Option<OverlayView>> {
+        self.0.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    /// Keeps `view` if it is a failure, replacing any older one. Returns
+    /// whether the notice changed.
+    pub(crate) fn keep(&self, view: &OverlayView) -> bool {
+        if !view.is_failure() {
+            return false;
+        }
+        let mut notice = self.lock();
+        if notice.as_ref() == Some(view) {
+            return false;
+        }
+        *notice = Some(view.clone());
+        true
+    }
+
+    /// Returns whether there was a notice to clear.
+    pub(crate) fn clear(&self) -> bool {
+        self.lock().take().is_some()
+    }
+
+    pub(crate) fn is_full(&self) -> bool {
+        self.lock().is_some()
+    }
+
+    fn current(&self) -> Option<OverlayView> {
+        self.lock().clone()
+    }
+}
+
+/// Keeps a failure as the notice, calling `changed` if that changed it, then
+/// says whether the overlay window shows `view`. The notice comes first: with
+/// the overlay off, Settings and the tray are where a failure shows.
+fn keep_then_show(
+    notice: Option<&Notice>,
+    style: OverlayStyle,
+    view: &OverlayView,
+    changed: impl FnOnce(),
+) -> bool {
+    if notice.is_some_and(|notice| notice.keep(view)) {
+        changed();
+    }
+    style != OverlayStyle::None
+}
+
+fn notice(app: &AppHandle) -> Option<OverlayView> {
+    app.try_state::<Notice>()?.current()
+}
+
+/// Whether a failed read's notice is up.
+pub fn has_notice(app: &AppHandle) -> bool {
+    app.try_state::<Notice>()
+        .is_some_and(|notice| notice.is_full())
+}
+
+/// Clears the notice, because it was dismissed or a read played audio.
+pub fn clear_notice(app: &AppHandle) {
+    if app
+        .try_state::<Notice>()
+        .is_some_and(|notice| notice.clear())
+    {
+        notice_changed(app);
+    }
+}
+
+/// Tells Settings and the tray. Each reads the notice as it is by then, so
+/// whichever call runs last shows the latest, from any thread.
+fn notice_changed(app: &AppHandle) {
+    if let Err(e) = app.emit("notice-changed", notice(app)) {
+        log::warn!("Failed to report the notice: {e}");
+    }
+    tray::refresh_tray_icon(app);
+}
+
+/// The last failed read's notice, until it is dismissed or a read plays audio.
+#[tauri::command]
+#[specta::specta]
+pub fn get_notice(app: AppHandle) -> Option<OverlayView> {
+    notice(&app)
+}
+
+#[tauri::command]
+#[specta::specta]
+pub fn dismiss_notice(app: AppHandle) {
+    clear_notice(&app);
 }
 
 /// Shows the overlay. A notice hides itself unless the overlay is shown again
@@ -545,8 +649,14 @@ pub fn show_overlay(app_handle: &AppHandle, view: OverlayView) {
     // Whether the overlay shows at all is governed by overlay_style; position
     // only places it. Checked here (off the main thread) so the common
     // overlay-disabled case never pays for a main-thread hop.
-    let settings = settings::get_settings(app_handle);
-    if settings.overlay_style == OverlayStyle::None {
+    let style = settings::get_settings(app_handle).overlay_style;
+    let shows = keep_then_show(
+        app_handle.try_state::<Notice>().as_deref(),
+        style,
+        &view,
+        || notice_changed(app_handle),
+    );
+    if !shows {
         return;
     }
 
@@ -812,6 +922,81 @@ mod tests {
             json(OverlayView::ModelMissing),
             serde_json::json!({ "kind": "model-missing" })
         );
+    }
+
+    fn failure(message: &str) -> OverlayView {
+        OverlayView::Error {
+            message: message.into(),
+        }
+    }
+
+    #[test]
+    fn a_failure_is_kept_until_a_newer_one_replaces_it() {
+        let notice = Notice::default();
+        assert!(notice.keep(&failure("Could not reach the server")));
+        assert_eq!(
+            notice.current(),
+            Some(failure("Could not reach the server"))
+        );
+        assert!(!notice.keep(&failure("Could not reach the server")));
+
+        assert!(notice.keep(&OverlayView::ModelMissing));
+        assert_eq!(notice.current(), Some(OverlayView::ModelMissing));
+        assert!(notice.keep(&failure("Speech synthesis failed")));
+        assert_eq!(notice.current(), Some(failure("Speech synthesis failed")));
+    }
+
+    #[test]
+    fn quick_notices_and_speech_are_not_failures() {
+        let notice = Notice::default();
+        let others = [
+            OverlayView::Speaking,
+            OverlayView::NothingSelected,
+            OverlayView::ClipboardEmpty,
+            OverlayView::ClipboardSecret,
+        ];
+        for view in &others {
+            assert!(!notice.keep(view), "{view:?}");
+        }
+        assert_eq!(notice.current(), None);
+
+        notice.keep(&failure("boom"));
+        for view in &others {
+            assert!(!notice.keep(view), "{view:?}");
+        }
+        assert_eq!(notice.current(), Some(failure("boom")));
+    }
+
+    #[test]
+    fn dismissing_clears_the_notice_once() {
+        let notice = Notice::default();
+        assert!(!notice.clear());
+        notice.keep(&failure("boom"));
+        assert!(notice.clear());
+        assert!(!notice.is_full());
+        assert!(!notice.clear());
+    }
+
+    #[test]
+    fn a_failure_is_kept_with_the_overlay_off() {
+        let notice = Notice::default();
+        let mut changes = 0;
+        let shows = keep_then_show(Some(&notice), OverlayStyle::None, &failure("boom"), || {
+            changes += 1
+        });
+        assert!(!shows);
+        assert_eq!(changes, 1);
+        assert_eq!(notice.current(), Some(failure("boom")));
+
+        let shows = keep_then_show(
+            Some(&notice),
+            OverlayStyle::Minimal,
+            &OverlayView::NothingSelected,
+            || changes += 1,
+        );
+        assert!(shows);
+        assert_eq!(changes, 1, "a quick notice changes nothing");
+        assert_eq!(notice.current(), Some(failure("boom")));
     }
 
     #[test]
