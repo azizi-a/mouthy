@@ -1,7 +1,8 @@
 import React, { useEffect, useState, useRef, useCallback } from "react";
 import { useTranslation } from "react-i18next";
 import { listen } from "@tauri-apps/api/event";
-import { formatKeyCombination } from "../../lib/utils/keyboard";
+import { bindingKeys, isOnlyModifiers } from "../../lib/utils/keyboard";
+import { CapturedKeys, Keycaps } from "../shared/Keycaps";
 import { ResetButton } from "../ui/ResetButton";
 import { SettingContainer } from "../ui/SettingContainer";
 import { useSettings } from "../../hooks/useSettings";
@@ -250,12 +251,6 @@ export const HandyKeysShortcutInput: React.FC<HandyKeysShortcutInputProps> = ({
     }
   };
 
-  // Format the current shortcut keys being recorded
-  const formatCurrentKeys = (): string => {
-    if (!currentKeys) return t("settings.general.shortcut.pressKeys");
-    return formatKeyCombination(currentKeys, osType);
-  };
-
   // If still loading, show loading state
   if (isLoading) {
     return (
@@ -325,21 +320,32 @@ export const HandyKeysShortcutInput: React.FC<HandyKeysShortcutInputProps> = ({
     >
       <div className="flex items-center space-x-1">
         {isRecording ? (
-          <div
-            ref={shortcutRef}
-            className="px-2 py-1 text-sm font-semibold border border-logo-primary bg-logo-primary/30 rounded-md"
-          >
-            {formatCurrentKeys()}
+          <div ref={shortcutRef} className="flex items-center gap-2">
+            {isOnlyModifiers(bindingKeys(currentKeys)) && (
+              <span className="text-xs text-ink-2">
+                {t("settings.general.shortcut.addKey")}
+              </span>
+            )}
+            <CapturedKeys
+              partial={currentKeys}
+              osType={osType}
+              slotLabel={t("settings.general.shortcut.pressKeys")}
+            />
           </div>
         ) : (
-          <div
-            className="px-2 py-1 text-sm font-semibold bg-wash border border-line-strong hover:bg-logo-primary/10 rounded-md cursor-pointer hover:border-logo-primary"
+          <button
+            type="button"
+            className="group/keycaps cursor-pointer rounded-md p-1 focus:outline-none focus-visible:ring-1 focus-visible:ring-logo-primary"
             onClick={startRecording}
           >
-            {binding.current_binding
-              ? formatKeyCombination(binding.current_binding, osType)
-              : t("settings.general.shortcut.unbound")}
-          </div>
+            {binding.current_binding ? (
+              <Keycaps binding={binding.current_binding} osType={osType} lift />
+            ) : (
+              <span className="text-sm text-ink-2">
+                {t("settings.general.shortcut.unbound")}
+              </span>
+            )}
+          </button>
         )}
         <ResetButton
           onClick={() =>

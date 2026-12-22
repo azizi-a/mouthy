@@ -94,6 +94,8 @@
   );
   --color-line: color-mix(in srgb, var(--color-mid-gray) 20%, transparent);
   --color-wash: color-mix(in srgb, var(--color-mid-gray) 10%, transparent);
+  /* The far end of a capture slot's breathing edge (KeySlot). */
+  --color-text-faint: color-mix(in srgb, var(--color-text) 22%, transparent);
 
   --scrollbar-thumb: color-mix(in srgb, var(--color-text), transparent 85%);
   --scrollbar-thumb-hover: color-mix(

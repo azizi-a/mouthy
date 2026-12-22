@@ -2,9 +2,11 @@ import React, { useEffect, useState, useRef } from "react";
 import { useTranslation } from "react-i18next";
 import {
   getKeyName,
-  formatKeyCombination,
+  isOnlyModifiers,
+  MODIFIERS,
   normalizeKey,
 } from "../../lib/utils/keyboard";
+import { CapturedKeys, Keycaps } from "../shared/Keycaps";
 import { ResetButton } from "../ui/ResetButton";
 import { SettingContainer } from "../ui/SettingContainer";
 import { useSettings } from "../../hooks/useSettings";
@@ -80,22 +82,9 @@ export const GlobalShortcutInput: React.FC<GlobalShortcutInputProps> = ({
       if (updatedKeyPressed.length === 0 && recordedKeys.length > 0) {
         // Create the shortcut string from all recorded keys
         // Sort keys so modifiers come first, then the main key
-        const modifiers = [
-          "ctrl",
-          "control",
-          "shift",
-          "alt",
-          "option",
-          "meta",
-          "command",
-          "cmd",
-          "super",
-          "win",
-          "windows",
-        ];
         const sortedKeys = recordedKeys.sort((a, b) => {
-          const aIsModifier = modifiers.includes(a.toLowerCase());
-          const bIsModifier = modifiers.includes(b.toLowerCase());
+          const aIsModifier = MODIFIERS.includes(a.toLowerCase());
+          const bIsModifier = MODIFIERS.includes(b.toLowerCase());
           if (aIsModifier && !bIsModifier) return -1;
           if (!aIsModifier && bIsModifier) return 1;
           return 0;
@@ -194,15 +183,6 @@ export const GlobalShortcutInput: React.FC<GlobalShortcutInputProps> = ({
     setRecordedKeys([]);
   };
 
-  // Format the current shortcut keys being recorded
-  const formatCurrentKeys = (): string => {
-    if (recordedKeys.length === 0)
-      return t("settings.general.shortcut.pressKeys");
-
-    // Use the same formatting as the display to ensure consistency
-    return formatKeyCombination(recordedKeys.join("+"), osType);
-  };
-
   // Store references to shortcut elements
   const setShortcutRef = (id: string, ref: HTMLDivElement | null) => {
     shortcutRefs.current.set(id, ref);
@@ -279,19 +259,33 @@ export const GlobalShortcutInput: React.FC<GlobalShortcutInputProps> = ({
         {editingShortcutId === shortcutId ? (
           <div
             ref={(ref) => setShortcutRef(shortcutId, ref)}
-            className="px-2 py-1 text-sm font-semibold border border-logo-primary bg-logo-primary/30 rounded-md"
+            className="flex items-center gap-2"
           >
-            {formatCurrentKeys()}
+            {isOnlyModifiers(recordedKeys) && (
+              <span className="text-xs text-ink-2">
+                {t("settings.general.shortcut.addKey")}
+              </span>
+            )}
+            <CapturedKeys
+              partial={recordedKeys.join("+")}
+              osType={osType}
+              slotLabel={t("settings.general.shortcut.pressKeys")}
+            />
           </div>
         ) : (
-          <div
-            className="px-2 py-1 text-sm font-semibold bg-wash border border-line-strong hover:bg-logo-primary/10 rounded-md cursor-pointer hover:border-logo-primary"
+          <button
+            type="button"
+            className="group/keycaps cursor-pointer rounded-md p-1 focus:outline-none focus-visible:ring-1 focus-visible:ring-logo-primary"
             onClick={() => startRecording(shortcutId)}
           >
-            {binding.current_binding
-              ? formatKeyCombination(binding.current_binding, osType)
-              : t("settings.general.shortcut.unbound")}
-          </div>
+            {binding.current_binding ? (
+              <Keycaps binding={binding.current_binding} osType={osType} lift />
+            ) : (
+              <span className="text-sm text-ink-2">
+                {t("settings.general.shortcut.unbound")}
+              </span>
+            )}
+          </button>
         )}
         <ResetButton
           onClick={() =>

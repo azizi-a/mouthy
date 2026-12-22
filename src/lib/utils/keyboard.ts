@@ -185,40 +185,6 @@ const capitalizeKey = (key: string): string => {
 };
 
 /**
- * Format a single key part for display.
- * Handles _left/_right suffixes and capitalizes names.
- * e.g. "shift_left" -> "Left Shift", "option" -> "Option", "space" -> "Space"
- */
-const formatKeyPart = (part: string): string => {
-  const trimmed = part.trim();
-  if (!trimmed) return "";
-
-  if (trimmed.endsWith("_left")) {
-    const name = trimmed.slice(0, -5);
-    return `Left ${capitalizeKey(name)}`;
-  }
-  if (trimmed.endsWith("_right")) {
-    const name = trimmed.slice(0, -6);
-    return `Right ${capitalizeKey(name)}`;
-  }
-
-  return capitalizeKey(trimmed);
-};
-
-/**
- * Get display-friendly key combination string for the current OS
- * Formats raw hotkey strings like "option_left+shift+space" into
- * human-readable form like "Left Option + Shift + Space"
- */
-export const formatKeyCombination = (
-  combination: string,
-  _osType: OSType,
-): string => {
-  if (!combination) return "";
-  return combination.split("+").map(formatKeyPart).join(" + ");
-};
-
-/**
  * Normalize modifier keys to handle left/right variants
  */
 export const normalizeKey = (key: string): string => {
@@ -232,3 +198,71 @@ export const normalizeKey = (key: string): string => {
   }
   return key;
 };
+
+/** Keys that only modify another: a binding needs a key besides these. */
+export const MODIFIERS = [
+  "ctrl",
+  "control",
+  "shift",
+  "alt",
+  "option",
+  "meta",
+  "command",
+  "cmd",
+  "super",
+  "win",
+  "windows",
+  "fn",
+];
+
+/** The keys in a binding, or in one still being captured ("option+space"). */
+export const bindingKeys = (binding: string | null | undefined): string[] =>
+  binding ? binding.split("+").filter(Boolean) : [];
+
+/** Only modifiers are held so far: the binding still needs a key. */
+export const isOnlyModifiers = (keys: string[]): boolean =>
+  keys.length > 0 && keys.every((k) => MODIFIERS.includes(k.toLowerCase()));
+
+// Labels as printed on the keys; a key's side (option_left) isn't printed.
+const MAC_KEYCAPS: Record<string, string> = {
+  option: "⌥",
+  alt: "⌥",
+  command: "⌘",
+  cmd: "⌘",
+  meta: "⌘",
+  super: "⌘",
+  ctrl: "⌃",
+  control: "⌃",
+  shift: "⇧",
+};
+const PC_KEYCAPS: Record<string, string> = {
+  alt: "Alt",
+  option: "Alt",
+  ctrl: "Ctrl",
+  control: "Ctrl",
+  shift: "Shift",
+  meta: "⊞",
+  super: "⊞",
+  command: "⊞",
+};
+// A word on every platform: Mac's ⎋ glyph is too little known.
+const WORD_KEYCAPS: Record<string, string> = {
+  escape: "Esc",
+  esc: "Esc",
+};
+
+/** "option+space" → ["⌥", "Space"] on macOS. */
+export const keycapLabels = (binding: string, osType: OSType): string[] =>
+  binding
+    .split("+")
+    .map((part) => part.trim())
+    .filter(Boolean)
+    .map((part) => {
+      const key = part.replace(/_(left|right)$/, "");
+      const glyphs = osType === "macos" ? MAC_KEYCAPS : PC_KEYCAPS;
+      return WORD_KEYCAPS[key] ?? glyphs[key] ?? capitalizeKey(key);
+    });
+
+/** "⌥ Space" on macOS, "Alt + Space" elsewhere. */
+export const keycapLabel = (binding: string, osType: OSType): string =>
+  keycapLabels(binding, osType).join(osType === "macos" ? " " : " + ");

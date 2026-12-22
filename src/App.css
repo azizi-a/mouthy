@@ -43,6 +43,15 @@
       translate: 0 -3px;
     }
   }
+
+  /* A shortcut being captured: the empty slot's dashed edge breathes. */
+  --animate-key-slot: key-slot 1.2s ease-in-out infinite;
+
+  @keyframes key-slot {
+    50% {
+      border-color: var(--color-text-faint);
+    }
+  }
 }
 
 :root {

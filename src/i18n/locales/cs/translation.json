@@ -40,6 +40,7 @@
         "none": "Žádné zkratky nejsou nastavené",
         "notFound": "Zkratka nenalezena",
         "pressKeys": "Stiskněte klávesy...",
+        "addKey": "Now add a key",
         "unbound": "Not set",
         "bindings": {
           "speak": {
