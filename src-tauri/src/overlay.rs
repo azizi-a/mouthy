@@ -555,31 +555,52 @@ impl OverlayView {
 /// missing files, the files are there. With the overlay off or out of sight,
 /// Settings and the tray show it from here.
 #[derive(Default)]
-pub struct Notice(Mutex<Option<OverlayView>>);
+pub struct Notice(Mutex<Option<Kept>>);
+
+struct Kept {
+    view: OverlayView,
+    /// It says the settings voice cannot read, so it goes once it can.
+    about_voice: bool,
+}
 
 impl Notice {
-    fn lock(&self) -> MutexGuard<'_, Option<OverlayView>> {
+    fn lock(&self) -> MutexGuard<'_, Option<Kept>> {
         self.0.lock().unwrap_or_else(PoisonError::into_inner)
     }
 
     /// Keeps `view` if it is a failure, replacing any older one. Returns
     /// whether the notice changed.
     pub(crate) fn keep(&self, view: &OverlayView) -> bool {
+        // Only the settings voice's check finds files missing.
+        self.keep_as(view, *view == OverlayView::ModelMissing)
+    }
+
+    /// Keeps `view`, which says the settings voice cannot read, so that
+    /// `settle_voice_problem` can clear it once it can.
+    pub(crate) fn keep_voice_problem(&self, view: &OverlayView) -> bool {
+        self.keep_as(view, true)
+    }
+
+    fn keep_as(&self, view: &OverlayView, about_voice: bool) -> bool {
         if !view.is_failure() {
             return false;
         }
         let mut notice = self.lock();
-        if notice.as_ref() == Some(view) {
+        if let Some(kept) = notice.as_mut().filter(|kept| kept.view == *view) {
+            kept.about_voice = about_voice;
             return false;
         }
-        *notice = Some(view.clone());
+        *notice = Some(Kept {
+            view: view.clone(),
+            about_voice,
+        });
         true
     }
 
     /// Clears the notice if `which` says so. Returns whether it did.
     pub(crate) fn clear_if(&self, which: impl FnOnce(&OverlayView) -> bool) -> bool {
         let mut notice = self.lock();
-        if notice.as_ref().is_some_and(which) {
+        if notice.as_ref().is_some_and(|kept| which(&kept.view)) {
             *notice = None;
             return true;
         }
@@ -597,25 +618,53 @@ impl Notice {
         self.clear_if(|current| current == shown)
     }
 
+    /// Whether the notice says the settings voice cannot read.
+    pub(crate) fn is_voice_problem(&self) -> bool {
+        self.lock().as_ref().is_some_and(|kept| kept.about_voice)
+    }
+
+    /// Settles a notice saying the settings voice cannot read with what a
+    /// check of it finds now: cleared once it reads, else the problem it has
+    /// now. Any other notice stays. Returns whether the notice changed.
+    pub(crate) fn settle_voice_problem(&self, now: Result<(), OverlayView>) -> bool {
+        let mut notice = self.lock();
+        match (notice.as_mut(), now) {
+            (Some(kept), Ok(())) if kept.about_voice => {
+                *notice = None;
+                true
+            }
+            (Some(kept), Err(view))
+                if kept.about_voice && view.is_failure() && kept.view != view =>
+            {
+                kept.view = view;
+                true
+            }
+            _ => false,
+        }
+    }
+
     pub(crate) fn is_full(&self) -> bool {
         self.lock().is_some()
     }
 
     pub(crate) fn current(&self) -> Option<OverlayView> {
-        self.lock().clone()
+        self.lock().as_ref().map(|kept| kept.view.clone())
     }
 }
+
+/// How a view is kept as the notice: `Notice::keep` or `keep_voice_problem`.
+type Keep = fn(&Notice, &OverlayView) -> bool;
 
 /// Keeps a failure as the notice, calling `changed` if that changed it, then
 /// says whether the overlay window shows `view`. The notice comes first: with
 /// the overlay off, Settings and the tray are where a failure shows.
 fn keep_then_show(
-    notice: Option<&Notice>,
+    notice: Option<(&Notice, Keep)>,
     style: OverlayStyle,
     view: &OverlayView,
     changed: impl FnOnce(),
 ) -> bool {
-    if notice.is_some_and(|notice| notice.keep(view)) {
+    if notice.is_some_and(|(notice, keep)| keep(notice, view)) {
         changed();
     }
     style != OverlayStyle::None
@@ -668,22 +717,35 @@ pub fn dismiss_notice(app: AppHandle, notice: OverlayView) {
 /// Shows the overlay, keeping a failure as the notice. A notice hides itself
 /// unless the overlay is shown again before then.
 pub fn show_overlay(app_handle: &AppHandle, view: OverlayView) {
-    show(app_handle, view, true);
+    show(app_handle, view, Some(Notice::keep));
 }
 
 /// Shows the overlay without keeping `view` as the notice: a failure reported
 /// elsewhere, such as a voice preview's under its row in the picker.
 pub fn show_passing(app_handle: &AppHandle, view: OverlayView) {
-    show(app_handle, view, false);
+    show(app_handle, view, None);
 }
 
-fn show(app_handle: &AppHandle, view: OverlayView, keep: bool) {
+/// Shows why the settings voice cannot read, keeping it as a notice that
+/// goes once it can; in the overlay window only when `window`.
+pub fn show_voice_problem(app_handle: &AppHandle, view: OverlayView, window: bool) {
+    if window {
+        show(app_handle, view, Some(Notice::keep_voice_problem));
+    } else if app_handle
+        .try_state::<Notice>()
+        .is_some_and(|notice| notice.keep_voice_problem(&view))
+    {
+        notice_changed(app_handle);
+    }
+}
+
+fn show(app_handle: &AppHandle, view: OverlayView, keep: Option<Keep>) {
     // Whether the overlay shows at all is governed by overlay_style; position
     // only places it. Checked here (off the main thread) so the common
     // overlay-disabled case never pays for a main-thread hop.
     let style = settings::get_settings(app_handle).overlay_style;
-    let notice = app_handle.try_state::<Notice>().filter(|_| keep);
-    let shows = keep_then_show(notice.as_deref(), style, &view, || {
+    let notice = app_handle.try_state::<Notice>();
+    let shows = keep_then_show(notice.as_deref().zip(keep), style, &view, || {
         notice_changed(app_handle)
     });
     if !shows {
@@ -1028,15 +1090,18 @@ mod tests {
     fn a_failure_is_kept_with_the_overlay_off() {
         let notice = Notice::default();
         let mut changes = 0;
-        let shows = keep_then_show(Some(&notice), OverlayStyle::None, &failure("boom"), || {
-            changes += 1
-        });
+        let shows = keep_then_show(
+            Some((&notice, Notice::keep)),
+            OverlayStyle::None,
+            &failure("boom"),
+            || changes += 1,
+        );
         assert!(!shows);
         assert_eq!(changes, 1);
         assert_eq!(notice.current(), Some(failure("boom")));
 
         let shows = keep_then_show(
-            Some(&notice),
+            Some((&notice, Notice::keep)),
             OverlayStyle::Minimal,
             &OverlayView::NothingSelected,
             || changes += 1,
@@ -1044,6 +1109,51 @@ mod tests {
         assert!(shows);
         assert_eq!(changes, 1, "a quick notice changes nothing");
         assert_eq!(notice.current(), Some(failure("boom")));
+    }
+
+    #[test]
+    fn a_voice_problem_goes_once_the_voice_reads_and_tracks_what_is_wrong() {
+        let espeak = failure("Spanish voices need espeak-ng");
+        let notice = Notice::default();
+        assert!(notice.keep_voice_problem(&espeak));
+        assert!(notice.is_voice_problem());
+        // Still unreadable for the same reason: nothing changes.
+        assert!(!notice.settle_voice_problem(Err(espeak.clone())));
+        // For another reason: the notice says that one instead.
+        assert!(notice.settle_voice_problem(Err(OverlayView::ModelMissing)));
+        assert_eq!(notice.current(), Some(OverlayView::ModelMissing));
+        assert!(notice.settle_voice_problem(Ok(())));
+        assert!(!notice.is_full());
+
+        // Missing files are always about the settings voice.
+        notice.keep(&OverlayView::ModelMissing);
+        assert!(notice.is_voice_problem());
+        assert!(notice.settle_voice_problem(Ok(())));
+
+        // Any other failure stays whatever the voice does, and replaces a
+        // voice problem as the newer notice.
+        notice.keep_voice_problem(&espeak);
+        notice.keep(&failure("Cannot reach TTS server"));
+        assert!(!notice.is_voice_problem());
+        assert!(!notice.settle_voice_problem(Ok(())));
+        assert!(!notice.settle_voice_problem(Err(espeak)));
+        assert_eq!(notice.current(), Some(failure("Cannot reach TTS server")));
+    }
+
+    #[test]
+    fn a_voice_problem_is_kept_with_the_overlay_off() {
+        let notice = Notice::default();
+        let mut changes = 0;
+        let problem = failure("Spanish voices need espeak-ng");
+        let shows = keep_then_show(
+            Some((&notice, Notice::keep_voice_problem)),
+            OverlayStyle::None,
+            &problem,
+            || changes += 1,
+        );
+        assert!(!shows);
+        assert_eq!(changes, 1);
+        assert!(notice.is_voice_problem());
     }
 
     #[test]
