@@ -1,4 +1,5 @@
-import React from "react";
+import React, { useEffect, useState } from "react";
+import { locale } from "@tauri-apps/plugin-os";
 import { useTranslation } from "react-i18next";
 import { Dropdown } from "../ui/Dropdown";
 import { SettingContainer } from "../ui/SettingContainer";
@@ -22,7 +23,19 @@ export const AppLanguageSelector: React.FC<AppLanguageSelectorProps> =
     const currentLanguage = (getSupportedLanguage(settings?.app_language) ||
       i18n.language) as SupportedLanguageCode;
 
-    const languageOptions = SUPPORTED_LANGUAGES.map((lang) => ({
+    // The system's language first, then the usual order.
+    const [systemLanguage, setSystemLanguage] = useState<string | null>(null);
+    useEffect(() => {
+      locale()
+        .then((code) => setSystemLanguage(getSupportedLanguage(code)))
+        .catch(() => setSystemLanguage(null));
+    }, []);
+    const languages = [
+      ...SUPPORTED_LANGUAGES.filter((lang) => lang.code === systemLanguage),
+      ...SUPPORTED_LANGUAGES.filter((lang) => lang.code !== systemLanguage),
+    ];
+
+    const languageOptions = languages.map((lang) => ({
       value: lang.code,
       label: `${lang.nativeName} (${lang.name})`,
     }));
@@ -43,6 +56,7 @@ export const AppLanguageSelector: React.FC<AppLanguageSelectorProps> =
           options={languageOptions}
           selectedValue={currentLanguage}
           onSelect={handleLanguageChange}
+          searchPlaceholder={t("appLanguage.search")}
         />
       </SettingContainer>
     );

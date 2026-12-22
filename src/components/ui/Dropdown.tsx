@@ -25,6 +25,8 @@ interface DropdownProps {
   placeholder?: string;
   disabled?: boolean;
   onOpen?: () => void;
+  /** A filter box at the top of the open menu; its placeholder names it. */
+  searchPlaceholder?: string;
 }
 
 const GAP = 4;
@@ -57,15 +59,19 @@ export const Dropdown: React.FC<DropdownProps> = ({
   placeholder = "Select an option...",
   disabled = false,
   onOpen,
+  searchPlaceholder,
 }) => {
   const { t } = useTranslation();
   const menuId = useId();
   const [isOpen, setIsOpen] = useState(false);
   const [above, setAbove] = useState(false);
   const [maxHeight, setMaxHeight] = useState(MAX_HEIGHT);
+  const [query, setQuery] = useState("");
   const dropdownRef = useRef<HTMLDivElement>(null);
   const triggerRef = useRef<HTMLButtonElement>(null);
   const menuRef = useRef<HTMLDivElement>(null);
+  const listRef = useRef<HTMLDivElement>(null);
+  const filterRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
     const handleClickOutside = (event: MouseEvent) => {
@@ -85,21 +91,29 @@ export const Dropdown: React.FC<DropdownProps> = ({
   const place = useCallback(() => {
     const trigger = triggerRef.current;
     const menu = menuRef.current;
-    if (!trigger || !menu) return;
+    const list = listRef.current;
+    if (!trigger || !menu || !list) return;
     const box = trigger.getBoundingClientRect();
     const bounds = visibleBounds(trigger);
     const roomBelow = bounds.bottom - box.bottom - EDGE;
     const roomAbove = box.top - bounds.top - EDGE;
-    const needed = Math.min(menu.scrollHeight, MAX_HEIGHT) + GAP;
+    const full = menu.offsetHeight - list.clientHeight + list.scrollHeight;
+    const needed = Math.min(full, MAX_HEIGHT) + GAP;
     const up = needed > roomBelow && roomAbove > roomBelow;
     setAbove(up);
     // Where neither side has room, the list shortens and scrolls.
-    setMaxHeight(Math.min(MAX_HEIGHT, (up ? roomAbove : roomBelow) - GAP));
+    setMaxHeight(
+      Math.max(0, Math.min(MAX_HEIGHT, (up ? roomAbove : roomBelow) - GAP)),
+    );
   }, []);
 
   useLayoutEffect(() => {
     if (isOpen) place();
   }, [isOpen, place]);
+
+  useEffect(() => {
+    if (isOpen) filterRef.current?.focus();
+  }, [isOpen]);
 
   useEffect(() => {
     if (!isOpen) return;
@@ -112,6 +126,13 @@ export const Dropdown: React.FC<DropdownProps> = ({
     triggerRef.current?.focus();
   });
 
+  const needle = query.trim().toLocaleLowerCase();
+  const shown = needle
+    ? options.filter((option) =>
+        option.label.toLocaleLowerCase().includes(needle),
+      )
+    : options;
+
   const selectedOption = options.find(
     (option) => option.value === selectedValue,
   );
@@ -123,7 +144,10 @@ export const Dropdown: React.FC<DropdownProps> = ({
 
   const handleToggle = () => {
     if (disabled) return;
-    if (!isOpen) onOpen?.();
+    if (!isOpen) {
+      onOpen?.();
+      setQuery("");
+    }
     setIsOpen(!isOpen);
   };
 
@@ -163,68 +187,88 @@ export const Dropdown: React.FC<DropdownProps> = ({
       {isOpen && !disabled && (
         <div
           ref={menuRef}
-          id={menuId}
-          role="listbox"
           style={{ maxHeight }}
-          className={`absolute ${above ? "bottom-full mb-1" : "top-full mt-1"} bg-background border border-line rounded-lg shadow-lg z-50 overflow-y-auto p-1 ${
+          className={`absolute ${above ? "bottom-full mb-1" : "top-full mt-1"} flex flex-col bg-background border border-line rounded-lg shadow-lg z-50 p-1 ${
             menuClassName ?? "left-0 right-0"
           }`}
         >
-          {options.length === 0 ? (
-            <div className="px-2 py-1.5 text-sm text-ink-2">
-              {t("common.noOptionsFound")}
-            </div>
-          ) : (
-            options.map((option) => {
-              const isChosen = selectedValue === option.value;
-              return (
-                <button
-                  key={option.value}
-                  type="button"
-                  role="option"
-                  aria-selected={isChosen}
-                  className={`flex w-full items-center gap-2 rounded-md px-2 text-sm text-start transition-colors duration-150 ${
-                    option.description ? "py-2" : "py-1.5"
-                  } ${isChosen ? "bg-logo-primary/15" : "hover:bg-wash"} ${
-                    option.disabled ? "opacity-50 cursor-not-allowed" : ""
-                  }`}
-                  onClick={() => handleSelect(option.value)}
-                  disabled={option.disabled}
-                >
-                  <span className="min-w-0 flex-1">
-                    <span
-                      className={`block whitespace-normal break-words ${
-                        isChosen ? "font-semibold" : ""
-                      }`}
-                    >
-                      {option.label}
-                    </span>
-                    {option.description && (
-                      <span className="mt-0.5 block whitespace-normal text-xs font-normal leading-snug text-ink-2">
-                        {option.description}
-                      </span>
-                    )}
-                  </span>
-                  {isChosen && (
-                    <svg
-                      width="16"
-                      height="16"
-                      viewBox="0 0 24 24"
-                      fill="none"
-                      stroke="currentColor"
-                      strokeWidth={2.2}
-                      strokeLinecap="round"
-                      strokeLinejoin="round"
-                      aria-hidden="true"
-                      className="shrink-0 text-ink-2"
-                    >
-                      <path d="M5 12.5l4.5 4.5L19 7.5" />
-                    </svg>
-                  )}
-                </button>
-              );
-            })
+          {searchPlaceholder && (
+            // Filters as it changes and selects nothing, so Enter and an
+            // input method's own keys need no handling; Escape closes.
+            <input
+              ref={filterRef}
+              type="text"
+              value={query}
+              onChange={(event) => setQuery(event.target.value)}
+              placeholder={searchPlaceholder}
+              aria-label={searchPlaceholder}
+              aria-controls={menuId}
+              spellCheck={false}
+              className="mb-1 w-full shrink-0 rounded-md border border-line bg-wash px-2 py-1 text-sm focus:outline-none focus:border-logo-primary"
+            />
           )}
+          <div
+            ref={listRef}
+            id={menuId}
+            role="listbox"
+            className="min-h-0 overflow-y-auto"
+          >
+            {shown.length === 0 ? (
+              <div className="px-2 py-1.5 text-sm text-ink-2">
+                {t("common.noOptionsFound")}
+              </div>
+            ) : (
+              shown.map((option) => {
+                const isChosen = selectedValue === option.value;
+                return (
+                  <button
+                    key={option.value}
+                    type="button"
+                    role="option"
+                    aria-selected={isChosen}
+                    className={`flex w-full items-center gap-2 rounded-md px-2 text-sm text-start transition-colors duration-150 ${
+                      option.description ? "py-2" : "py-1.5"
+                    } ${isChosen ? "bg-logo-primary/15" : "hover:bg-wash"} ${
+                      option.disabled ? "opacity-50 cursor-not-allowed" : ""
+                    }`}
+                    onClick={() => handleSelect(option.value)}
+                    disabled={option.disabled}
+                  >
+                    <span className="min-w-0 flex-1">
+                      <span
+                        className={`block whitespace-normal break-words ${
+                          isChosen ? "font-semibold" : ""
+                        }`}
+                      >
+                        {option.label}
+                      </span>
+                      {option.description && (
+                        <span className="mt-0.5 block whitespace-normal text-xs font-normal leading-snug text-ink-2">
+                          {option.description}
+                        </span>
+                      )}
+                    </span>
+                    {isChosen && (
+                      <svg
+                        width="16"
+                        height="16"
+                        viewBox="0 0 24 24"
+                        fill="none"
+                        stroke="currentColor"
+                        strokeWidth={2.2}
+                        strokeLinecap="round"
+                        strokeLinejoin="round"
+                        aria-hidden="true"
+                        className="shrink-0 text-ink-2"
+                      >
+                        <path d="M5 12.5l4.5 4.5L19 7.5" />
+                      </svg>
+                    )}
+                  </button>
+                );
+              })
+            )}
+          </div>
         </div>
       )}
     </div>
