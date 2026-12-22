@@ -6,7 +6,7 @@ All notable changes to this project are documented here. The format follows [Kee
 
 ### Added
 
-- A read that fails stays in sight until you dismiss it or a read plays, even with the overlay off: Settings shows it at the top of every page, with Open Models when voice files are missing, and the tray icon shows its warning badge and a line that opens Settings. The overlay's button for missing files says Open Models.
+- A read that fails stays in sight, even with the overlay off, until you dismiss it in Settings or on the overlay, or the next read plays (a voice preview does not count): Settings shows it in full at the top of every page, and the tray icon shows its warning badge and a line that opens Settings. When voice files are missing it offers Open Models, and goes by itself once they are downloaded. A failed preview shows under its voice instead, and a file with nothing to speak says "Nothing to speak" like an empty selection.
 
 ### Changed
 
