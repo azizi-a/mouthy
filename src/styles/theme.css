@@ -1,4 +1,5 @@
-/* Mouthy Colors: every color the app uses comes from here. Pick by job:
+/* Mouthy Colors: every color the app uses comes from here, bar plain white
+ * on brand fills and the toggle knob. Pick by job:
  * greys (ink-2, ink-3, line-strong, line, wash) for text, edges and fills;
  * logo-primary / background-ui for brand and primary actions;
  * success / warning / error (+ -wash) for status. */
@@ -60,6 +61,19 @@
     var(--dark-color-background)
   );
 
+  /* Log console surface: a shade off the background so the live log reads as
+     a console. 3% keeps the status colors on it above 4.5:1. */
+  --light-color-log-surface: color-mix(
+    in srgb,
+    var(--light-color-background),
+    black 3%
+  );
+  --dark-color-log-surface: color-mix(
+    in srgb,
+    var(--dark-color-background),
+    black 15%
+  );
+
   /* Tokens that do not change between light and dark */
   --color-background-ui: #6d3bc9;
   /* Darkened, not faded: a lighter fill drops white text under 4.5:1. */
@@ -80,6 +94,13 @@
   --color-line: color-mix(in srgb, var(--color-mid-gray) 20%, transparent);
   --color-wash: color-mix(in srgb, var(--color-mid-gray) 10%, transparent);
 
+  --scrollbar-thumb: color-mix(in srgb, var(--color-text), transparent 85%);
+  --scrollbar-thumb-hover: color-mix(
+    in srgb,
+    var(--color-text),
+    transparent 70%
+  );
+
   /* Active palette — defaults to light, follows the OS via the media query
      below, or is forced by `data-theme` (see the overrides below). */
   --color-text: var(--light-color-text);
@@ -92,6 +113,7 @@
   --color-success-wash: var(--light-color-success-wash);
   --color-warning-wash: var(--light-color-warning-wash);
   --color-error-wash: var(--light-color-error-wash);
+  --color-log-surface: var(--light-color-log-surface);
 }
 
 @media (prefers-color-scheme: dark) {
@@ -106,6 +128,7 @@
     --color-success-wash: var(--dark-color-success-wash);
     --color-warning-wash: var(--dark-color-warning-wash);
     --color-error-wash: var(--dark-color-error-wash);
+    --color-log-surface: var(--dark-color-log-surface);
   }
 }
 
@@ -130,6 +153,7 @@
   --color-success-wash: var(--light-color-success-wash);
   --color-warning-wash: var(--light-color-warning-wash);
   --color-error-wash: var(--light-color-error-wash);
+  --color-log-surface: var(--light-color-log-surface);
 }
 
 :root[data-theme="dark"] {
@@ -143,4 +167,5 @@
   --color-success-wash: var(--dark-color-success-wash);
   --color-warning-wash: var(--dark-color-warning-wash);
   --color-error-wash: var(--dark-color-error-wash);
+  --color-log-surface: var(--dark-color-log-surface);
 }

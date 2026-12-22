@@ -41,7 +41,7 @@ const CrashPanel: React.FC<CrashPanelProps> = ({ error, componentStack }) => {
       <p className="text-sm font-medium select-text break-words">
         {error.message}
       </p>
-      <pre className="rounded-lg border border-line bg-[var(--color-log-surface)] p-3 font-mono text-xs leading-relaxed select-text whitespace-pre-wrap break-words">
+      <pre className="rounded-lg border border-line bg-log-surface p-3 font-mono text-xs leading-relaxed select-text whitespace-pre-wrap break-words">
         {details}
       </pre>
     </div>

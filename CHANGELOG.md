@@ -21,7 +21,7 @@ All notable changes to this project are documented here. The format follows [Kee
 - KDE Plasma remembers the tray icon's settings, such as keeping it hidden, between launches.
 - `--debug` no longer hangs at start-up.
 - Screen readers name each switch and slider in Settings.
-- Error boxes and the debug log's colours follow the dark theme.
+- Error boxes and the debug log follow the theme chosen in Settings, not only the system's.
 
 ## 0.6.0 — 2026-12-19
 
