@@ -2846,6 +2846,27 @@ mod tests {
     }
 
     #[test]
+    fn the_player_counts_a_sentence_out_as_its_last_sample_is_pulled() {
+        let (player, mut output) = Player::new();
+        for _ in 0..2 {
+            player.append(SamplesBuffer::new(MONO, SAMPLE_RATE, vec![0.25; 480]));
+        }
+        assert_eq!(player.len(), 2);
+        // Stand in for the device, one sample at a time.
+        let mut pulled = 0;
+        let mut ends = Vec::new();
+        while pulled < 2_000 && ends.len() < 2 {
+            output.next();
+            pulled += 1;
+            if player.len() + ends.len() < 2 {
+                ends.push(pulled);
+            }
+        }
+        // Each is counted out with the first sample after its own last one.
+        assert_eq!(ends, [481, 961]);
+    }
+
+    #[test]
     fn synthesis_error_waits_for_queued_audio_to_play() {
         let (player, mut output) = Player::new();
         let (tx, rx) = mpsc::sync_channel::<Chunk>(READ_AHEAD);
