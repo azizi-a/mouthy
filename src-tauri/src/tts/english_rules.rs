@@ -78,6 +78,52 @@ const PLAIN_FORM: &[&str] = &[
     "must", "to", "let", "let's", "lets", "make", "makes", "made", "help", "helps",
 ];
 
+/// Words before "used to" that make it "accustomed" ("am used to the noise").
+const BE_OR_GET: &[&str] = &[
+    "am", "is", "are", "was", "were", "be", "been", "being", "get", "gets", "got", "gotten",
+    "getting", "become", "becomes", "became", "becoming", "grow", "grows", "grew", "grown",
+    "growing",
+];
+/// Words that open a noun phrase after "used to": "used to the noise", "used to it".
+const NOUN_STARTS: &[&str] = &[
+    "the",
+    "a",
+    "an",
+    "this",
+    "that",
+    "these",
+    "those",
+    "my",
+    "your",
+    "his",
+    "her",
+    "its",
+    "our",
+    "their",
+    "it",
+    "them",
+    "him",
+    "me",
+    "us",
+    "you",
+    "everything",
+];
+/// Nouns after which "minute" is "tiny": "minute details".
+const TINY: &[&str] = &[
+    "detail",
+    "details",
+    "amount",
+    "amounts",
+    "particle",
+    "particles",
+    "difference",
+    "differences",
+    "quantity",
+    "quantities",
+];
+/// Words after which "lead" is the metal: "lead pipes".
+const METAL: &[&str] = &["pipe", "pipes", "paint", "poisoning", "acetate"];
+
 /// Words said Mouthy's way: written form, British, American; an empty
 /// reading leaves that dialect to misaki-rs. A capitalised entry is a name and
 /// matches as written; the others match at the start of a sentence too.
@@ -162,6 +208,7 @@ pub(super) fn words(text: &str, lexicon: &Lexicon) -> String {
     for (n, &(start, end, _)) in spans.iter().enumerate() {
         let said = match lower[n].as_str() {
             "read" => read(lexicon, past(text, &spans, &lower, n)),
+            "used" | "tear" | "minute" | "bow" | "lead" => sense(text, &spans, &lower, n, lexicon),
             "id" | "ids" if text[start..end].bytes().all(|b| b.is_ascii_lowercase()) => {
                 let id = english_words::initialism("ID", lexicon);
                 if lower[n] == "ids" {
@@ -218,6 +265,90 @@ fn matches(word: &str, written: &str) -> bool {
             && word.len() == written.len()
             && word[1..] == written[1..]
             && word[..1].eq_ignore_ascii_case(&written[..1]))
+}
+
+/// "used", "tear", "minute", "bow" or "lead" where a word next to it makes
+/// the sense certain and misaki-rs's tagger takes the other one: "am used to
+/// the noise", "a tear in the sleeve", "minute details", "the ship's bow",
+/// "made of lead".
+fn sense(
+    text: &str,
+    spans: &[(usize, usize, usize)],
+    lower: &[String],
+    n: usize,
+    lexicon: &Lexicon,
+) -> Option<String> {
+    let sentence = spans[n].2;
+    let word = |k: usize| {
+        lower
+            .get(k)
+            .filter(|_| spans[k].2 == sentence)
+            .map(String::as_str)
+    };
+    let (next, after) = (word(n + 1), word(n + 2));
+    let before = |back: usize| n.checked_sub(back).and_then(word);
+    let closes = {
+        let rest = text[spans[n].1..].trim_start();
+        rest.is_empty() || rest.starts_with(['.', ',', ';', ':', '!', '?', ')'])
+    };
+    match lower[n].as_str() {
+        "used" => {
+            let earlier: Vec<&str> = (0..n).filter_map(word).collect();
+            let adverbs = [
+                "so",
+                "very",
+                "quite",
+                "really",
+                "pretty",
+                "completely",
+                "totally",
+            ];
+            let accustomed = earlier
+                .iter()
+                .rev()
+                .find(|w| !SKIPPED.contains(w) && !adverbs.contains(w))
+                .is_some_and(|w| {
+                    BE_OR_GET.contains(&base(w))
+                        || IS_OR_HAS.contains(w)
+                        || ["'m", "'re"].iter().any(|end| w.ends_with(end))
+                });
+            let object = after.is_some_and(|w| NOUN_STARTS.contains(&w) || w.ends_with("ing"));
+            (accustomed && next == Some("to") && object).then(|| tagged(lexicon, "used", "VBD"))?
+        }
+        "tear" => {
+            let rip_in = next == Some("in")
+                && !(n + 2..n + 5).any(|k| matches!(word(k), Some("eye" | "eyes")));
+            let wear = before(2) == Some("wear") && before(1) == Some("and");
+            (rip_in || wear).then(|| tagged(lexicon, "tear", "VERB"))?
+        }
+        "minute" => next
+            .is_some_and(|w| TINY.contains(&w))
+            .then(|| tagged(lexicon, "minute", "ADJ"))?,
+        "bow" => {
+            let ship = matches!(
+                before(1),
+                Some("ship's" | "boat's" | "vessel's" | "port" | "starboard")
+            ) || (next == Some("of")
+                && after == Some("the")
+                && matches!(word(n + 3), Some("ship" | "boat" | "vessel")))
+                || (next == Some("and") && after == Some("stern"));
+            ship.then(|| tagged(lexicon, "bow", "VERB"))?
+        }
+        "lead" => {
+            let made_of = before(1) == Some("of") && (before(2) == Some("made") || closes);
+            let metal = made_of || next.is_some_and(|w| METAL.contains(&w));
+            metal.then(|| "lˈɛd".to_string())
+        }
+        _ => None,
+    }
+}
+
+/// The reading `lexicon`'s gold entry for `word` gives under `tag`.
+fn tagged(lexicon: &Lexicon, word: &str, tag: &str) -> Option<String> {
+    match lexicon.golds.get(word)? {
+        PhonemeEntry::Tagged(forms) => forms.get(tag)?.clone(),
+        PhonemeEntry::Simple(_) => None,
+    }
 }
 
 /// "read" from the lexicon: its past form or its present one.
@@ -515,6 +646,48 @@ mod tests {
                 }
                 assert!(uncued.is_empty(), "{dialect:?} {set}: {uncued:#?}");
                 assert!(right >= *floor, "{dialect:?} {set}: {right}");
+            }
+        }
+    }
+
+    /// The phonemes `g2p` gives the first `word` in `text`.
+    fn reading_of(g2p: &misaki_rs::G2P, text: &str, word: &str) -> String {
+        g2p.g2p(text)
+            .unwrap()
+            .1
+            .into_iter()
+            .find(|t| t.text.to_lowercase().split('-').next() == Some(word))
+            .and_then(|t| t.phonemes)
+            .unwrap_or_default()
+    }
+
+    /// Each fixture sentence's word in the sense a word next to it settles
+    /// ("cue"), or as plain misaki-rs reads it ("control").
+    #[test]
+    fn a_word_next_to_it_settles_used_tear_minute_bow_and_lead() {
+        let table = include_str!("fixtures/heteronym-cues.tsv");
+        for dialect in [Dialect::British, Dialect::American] {
+            let g2p = english_g2p(dialect);
+            let plain = misaki_rs::G2P::new(dialect.language());
+            for line in table.lines() {
+                let [kind, word, sentence] = line.splitn(3, '\t').collect::<Vec<_>>()[..] else {
+                    panic!("{line}");
+                };
+                let text = normalize(sentence);
+                let ours = reading_of(&g2p, &prepared_english(&g2p, dialect, &text), word);
+                if kind == "cue" {
+                    let sense = match word {
+                        "used" => ours.contains("st"),
+                        "tear" | "lead" => ours.contains('ɛ'),
+                        "minute" => ours.contains("mI"),
+                        "bow" => ours.contains('W'),
+                        _ => panic!("{word}"),
+                    };
+                    assert!(sense, "{dialect:?}: {sentence}: {ours}");
+                } else {
+                    let before = reading_of(&plain, &text, word);
+                    assert_eq!(ours, before, "{dialect:?}: {sentence}");
+                }
             }
         }
     }
