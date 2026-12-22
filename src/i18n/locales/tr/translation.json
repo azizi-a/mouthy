@@ -4,10 +4,11 @@
     "quit": "Çıkış",
     "speakSelection": "Speak Selection",
     "stop": "Stop",
-    "voice": "Voice",
+    "currentVoice": "Voice: {{voice}}",
+    "currentVoiceAsEnglish": "Voice: {{voice}}, as English",
     "readAsEnglish": "Read as English",
     "secureInputWarning": "⚠ Kısayollar Secure Input tarafından engelleniyor",
-    "readFailed": "⚠ The last read failed"
+    "cannotRead": "⚠ Mouthy can't read right now"
   },
   "sidebar": {
     "general": "Genel",

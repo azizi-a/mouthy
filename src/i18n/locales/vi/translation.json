@@ -4,10 +4,11 @@
     "quit": "Thoát",
     "speakSelection": "Speak Selection",
     "stop": "Stop",
-    "voice": "Voice",
+    "currentVoice": "Voice: {{voice}}",
+    "currentVoiceAsEnglish": "Voice: {{voice}}, as English",
     "readAsEnglish": "Read as English",
     "secureInputWarning": "⚠ Phím tắt bị Secure Input chặn",
-    "readFailed": "⚠ The last read failed"
+    "cannotRead": "⚠ Mouthy can't read right now"
   },
   "sidebar": {
     "general": "Chung",

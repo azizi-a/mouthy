@@ -218,7 +218,7 @@ fn initialize_core_logic(app_handle: &AppHandle) {
         "settings" => {
             show_main_window(app);
         }
-        "secure_input_warning" | "read_failed" => {
+        "secure_input_warning" | "cannot_read" => {
             // Full explanation lives in the settings-window banners
             show_main_window(app);
         }

@@ -4,10 +4,11 @@
     "quit": "結束",
     "speakSelection": "Speak Selection",
     "stop": "Stop",
-    "voice": "Voice",
+    "currentVoice": "Voice: {{voice}}",
+    "currentVoiceAsEnglish": "Voice: {{voice}}, as English",
     "readAsEnglish": "Read as English",
     "secureInputWarning": "⚠ 快捷鍵被 Secure Input 阻擋",
-    "readFailed": "⚠ The last read failed"
+    "cannotRead": "⚠ Mouthy can't read right now"
   },
   "sidebar": {
     "general": "一般",

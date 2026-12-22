@@ -4,10 +4,11 @@
     "quit": "יציאה",
     "speakSelection": "Speak Selection",
     "stop": "Stop",
-    "voice": "Voice",
+    "currentVoice": "Voice: {{voice}}",
+    "currentVoiceAsEnglish": "Voice: {{voice}}, as English",
     "readAsEnglish": "Read as English",
     "secureInputWarning": "⚠ קיצורי המקשים חסומים על ידי Secure Input",
-    "readFailed": "⚠ The last read failed"
+    "cannotRead": "⚠ Mouthy can't read right now"
   },
   "sidebar": {
     "general": "כללי",

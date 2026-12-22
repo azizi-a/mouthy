@@ -4,10 +4,11 @@
     "quit": "終了",
     "speakSelection": "Speak Selection",
     "stop": "Stop",
-    "voice": "Voice",
+    "currentVoice": "Voice: {{voice}}",
+    "currentVoiceAsEnglish": "Voice: {{voice}}, as English",
     "readAsEnglish": "Read as English",
     "secureInputWarning": "⚠ Secure Input でショートカットがブロック中",
-    "readFailed": "⚠ The last read failed"
+    "cannotRead": "⚠ Mouthy can't read right now"
   },
   "sidebar": {
     "general": "一般",

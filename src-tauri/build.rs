@@ -28,6 +28,10 @@ const SHARED_TRAY_STRINGS: &[(&[&str], &str)] = &[
         &["settings", "speech", "voice", "blend", "summary"],
         "blend_summary",
     ),
+    (
+        &["settings", "speech", "voice", "blend", "title"],
+        "blend_title",
+    ),
 ];
 
 /// Generate tray menu translations from frontend locale files.
