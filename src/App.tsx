@@ -14,6 +14,7 @@ import { checkAccessibilityPermission } from "tauri-plugin-macos-permissions-api
 import "./App.css";
 import AccessibilityPermissions from "./components/AccessibilityPermissions";
 import SecureInputWarning from "./components/SecureInputWarning";
+import NoticeLine from "./components/NoticeLine";
 import Footer from "./components/footer";
 import { AccessibilityOnboarding } from "./components/onboarding";
 import {
@@ -255,6 +256,13 @@ function App() {
               <div className="flex flex-col items-center p-4 gap-4">
                 <AccessibilityPermissions />
                 <SecureInputWarning />
+                <NoticeLine
+                  onOpenModels={
+                    currentSection === "models"
+                      ? undefined
+                      : () => setCurrentSection("models")
+                  }
+                />
                 {renderSettingsContent(currentSection, setOnboardingPreview)}
               </div>
             </div>

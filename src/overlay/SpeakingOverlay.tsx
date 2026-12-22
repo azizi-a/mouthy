@@ -3,17 +3,8 @@ import { X } from "lucide-react";
 import React, { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import "./SpeakingOverlay.css";
-import { commands } from "@/bindings";
+import { commands, type OverlayView } from "@/bindings";
 import { syncLanguageFromSettings } from "@/i18n";
-
-// Mirrors `OverlayView` in overlay.rs.
-type OverlayView =
-  | { kind: "speaking" }
-  | { kind: "nothing-selected" }
-  | { kind: "clipboard-empty" }
-  | { kind: "clipboard-secret" }
-  | { kind: "error"; message: string }
-  | { kind: "model-missing" };
 
 const SpeakingOverlay: React.FC = () => {
   const { t } = useTranslation();
@@ -44,9 +35,9 @@ const SpeakingOverlay: React.FC = () => {
 
   const message =
     view.kind === "error"
-      ? `${t("overlay.error")}: ${view.message}`
+      ? `${t("notices.speechFailed")}: ${view.message}`
       : view.kind === "model-missing"
-        ? t("overlay.modelMissing")
+        ? t("notices.modelMissing")
         : view.kind === "clipboard-empty"
           ? t("overlay.clipboardEmpty")
           : view.kind === "clipboard-secret"
@@ -78,7 +69,11 @@ const SpeakingOverlay: React.FC = () => {
         )}
         {opensSettings && (
           <button className="ov-button" onClick={openSettings}>
-            {t("overlay.openSettings")}
+            {t(
+              view.kind === "model-missing"
+                ? "notices.openModels"
+                : "notices.openSettings",
+            )}
           </button>
         )}
         <button
