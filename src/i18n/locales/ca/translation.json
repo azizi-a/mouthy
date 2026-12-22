@@ -370,7 +370,8 @@
     "open": "Obre",
     "copy": "Copia",
     "clear": "Neteja",
-    "noOptionsFound": "No s'ha trobat cap opció"
+    "noOptionsFound": "No s'ha trobat cap opció",
+    "moreInformation": "More information"
   },
   "accessibility": {
     "permissionsDescription": "Mouthy needs accessibility permissions to copy the text you select.",

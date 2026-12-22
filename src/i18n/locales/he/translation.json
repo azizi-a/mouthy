@@ -370,7 +370,8 @@
     "open": "פתח",
     "copy": "העתק",
     "clear": "נקה",
-    "noOptionsFound": "לא נמצאו אפשרויות"
+    "noOptionsFound": "לא נמצאו אפשרויות",
+    "moreInformation": "More information"
   },
   "accessibility": {
     "permissionsDescription": "Mouthy needs accessibility permissions to copy the text you select.",

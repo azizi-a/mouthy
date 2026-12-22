@@ -1,5 +1,6 @@
 /* Mouthy Colors: every color the app uses comes from here, bar plain white
- * on brand fills and the toggle knob. Pick by job:
+ * on brand fills and the toggle knob, and the tooltip shadow in App.css.
+ * Pick by job:
  * greys (ink-2, ink-3, line-strong, line, wash) for text, edges and fills;
  * logo-primary / background-ui for brand and primary actions;
  * success / warning / error (+ -wash) for status. */
