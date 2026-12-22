@@ -17,7 +17,7 @@ A new look: violet colours, shortcuts drawn as keys, voices listed by name, a vo
 - English voices say a word by what it means in the sentence: "read" as "red" in "she read it" and "I read it yesterday" and as "reed" where nothing says past, "the live stream" and "where I live", "close the door" and "close by", and likewise use, present, record, object, wind, tear, wound and dove.
 - English sounds closer to the readings Kokoro was trained on: American voices say the r in words such as first, word and server, and British voices drop it at the end of words such as after and error and say path, last and one as British speakers do.
 - A year in a date is read as a year ("twenty twenty-six").
-- The English voice preview says "This is how I sound reading your text aloud".
+- The English voice preview says "Hi. This is how I sound reading your text aloud."
 - "Made of lead", "a tear in the sleeve", "minute details", "the ship's bow" and "used to the noise" are said in that sense.
 - Mouthy is about 12 MB smaller.
 - A violet accent replaces indigo, and secondary text, light-theme errors and warnings are darker so they read clearly; the sidebar marks the open page with a light tint instead of a solid fill.
@@ -36,10 +36,11 @@ A new look: violet colours, shortcuts drawn as keys, voices listed by name, a vo
 
 ### Notes
 
-- "Read" is said "red" only where a word next to it says past ("has read", "she read", "read it yesterday"); elsewhere it is "reed", so a past in a story ("the detective read the note") sounds like the present.
+- "Read" is said "red" only where a word next to it says past ("has read", "she read", "read it yesterday"); elsewhere it is "reed", so a past in a story ("the detective read the note") sounds like the present. A time word or "is" elsewhere in the sentence can still make a present "read" sound like "red" ("The next step is: read the file").
+- In text all in capitals some words are spelled letter by letter, such as "IS" and, with British voices, "ERRORS"; Uri, ide, av, crl and mib are read as letters; the 2 in "T2b" or "G2P" is read as "to".
 - Lead, tear, minute, bow and used take their less common sense only where a word next to them shows it: "full of lead", "a tear in the hem", "only minute amounts", "the bow of a canoe" and "the dog is used to the noise" take the usual one.
 - British voices say "batteries" like the ballet term "batterie", stressed at the end.
-- Read-along shows the piece being spoken, a sentence or part of a long one; it does not follow word by word.
+- Read-along shows the piece being spoken, a sentence or part of a long one; it does not follow word by word. The last piece stays on screen while the panel fades out, about a third of a second.
 - On Linux without the layer shell (GNOME, or `MOUTHY_NO_GTK_LAYER_SHELL=1`), Read-along's larger panel has not been seen yet.
 - The new words in the tray, the failure notices, the voice search and Read-along are in English in every language; only "Now add a key" and the language search box have translations, taken from Handy.
 
