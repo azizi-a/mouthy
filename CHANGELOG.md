@@ -14,6 +14,7 @@ All notable changes to this project are documented here. The format follows [Kee
 - Mouthy is about 12 MB smaller.
 - A violet accent replaces indigo, and secondary text, light-theme errors and warnings are darker so they read clearly; the sidebar marks the open page with a light tint instead of a solid fill.
 - Shortcuts are drawn as keys, such as ⌥ Esc, at rest and while you record one; a key recorded on one side, such as the right ⌥, says so. Menus tick the chosen option and open upward, or shorten, near the bottom of the window. A setting's explanation also shows when its info icon gets keyboard focus.
+- Voices are listed by name, such as Emma for bf_emma, under their language and Female or Male, with the id in small text. A search box finds a voice by name or language, languages you have a voice in come first, and a blend reads "Blend: Lewis 70% + George 30%". Application Language has a search box too and lists your system's language first.
 
 ### Fixed
 
