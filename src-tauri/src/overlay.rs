@@ -551,9 +551,10 @@ impl OverlayView {
     }
 }
 
-/// The last read's failure, until it is dismissed, a read plays audio or, for
-/// missing files, the files are there. With the overlay off or out of sight,
-/// Settings and the tray show it from here.
+/// The last failure: a read's, or the settings voice's when it cannot read.
+/// It lasts until it is dismissed, a read plays audio or, for the voice, a
+/// change makes it read. With the overlay off or out of sight, Settings and
+/// the tray show it from here.
 #[derive(Default)]
 pub struct Notice(Mutex<Option<Kept>>);
 
@@ -561,7 +562,12 @@ struct Kept {
     view: OverlayView,
     /// It says the settings voice cannot read, so it goes once it can.
     about_voice: bool,
+    /// Which notice this is, so a check of the voice made while a newer one
+    /// came up settles nothing.
+    id: u64,
 }
+
+static NEXT_NOTICE_ID: AtomicU64 = AtomicU64::new(1);
 
 impl Notice {
     fn lock(&self) -> MutexGuard<'_, Option<Kept>> {
@@ -593,6 +599,7 @@ impl Notice {
         *notice = Some(Kept {
             view: view.clone(),
             about_voice,
+            id: NEXT_NOTICE_ID.fetch_add(1, Ordering::SeqCst),
         });
         true
     }
@@ -618,24 +625,27 @@ impl Notice {
         self.clear_if(|current| current == shown)
     }
 
-    /// Whether the notice says the settings voice cannot read.
-    pub(crate) fn is_voice_problem(&self) -> bool {
-        self.lock().as_ref().is_some_and(|kept| kept.about_voice)
+    /// Which notice says the settings voice cannot read, if one does.
+    pub(crate) fn voice_problem(&self) -> Option<u64> {
+        self.lock()
+            .as_ref()
+            .filter(|kept| kept.about_voice)
+            .map(|kept| kept.id)
     }
 
-    /// Settles a notice saying the settings voice cannot read with what a
-    /// check of it finds now: cleared once it reads, else the problem it has
-    /// now. Any other notice stays. Returns whether the notice changed.
-    pub(crate) fn settle_voice_problem(&self, now: Result<(), OverlayView>) -> bool {
+    /// Settles notice `checked`, which says the settings voice cannot read,
+    /// with what a check of the voice found since: cleared if it reads, else
+    /// the problem it has now. A newer notice, or one about anything else,
+    /// stays. Returns whether the notice changed.
+    pub(crate) fn settle_voice_problem(&self, checked: u64, now: Result<(), OverlayView>) -> bool {
         let mut notice = self.lock();
         match (notice.as_mut(), now) {
-            (Some(kept), Ok(())) if kept.about_voice => {
+            (Some(kept), _) if !kept.about_voice || kept.id != checked => false,
+            (Some(_), Ok(())) => {
                 *notice = None;
                 true
             }
-            (Some(kept), Err(view))
-                if kept.about_voice && view.is_failure() && kept.view != view =>
-            {
+            (Some(kept), Err(view)) if view.is_failure() && kept.view != view => {
                 kept.view = view;
                 true
             }
@@ -1111,33 +1121,54 @@ mod tests {
         assert_eq!(notice.current(), Some(failure("boom")));
     }
 
+    /// Settles whatever voice problem is up, as `recheck_settings_voice` does.
+    fn settle(notice: &Notice, now: Result<(), OverlayView>) -> bool {
+        notice
+            .voice_problem()
+            .is_some_and(|id| notice.settle_voice_problem(id, now))
+    }
+
     #[test]
     fn a_voice_problem_goes_once_the_voice_reads_and_tracks_what_is_wrong() {
         let espeak = failure("Spanish voices need espeak-ng");
         let notice = Notice::default();
         assert!(notice.keep_voice_problem(&espeak));
-        assert!(notice.is_voice_problem());
+        assert!(notice.voice_problem().is_some());
         // Still unreadable for the same reason: nothing changes.
-        assert!(!notice.settle_voice_problem(Err(espeak.clone())));
+        assert!(!settle(&notice, Err(espeak.clone())));
         // For another reason: the notice says that one instead.
-        assert!(notice.settle_voice_problem(Err(OverlayView::ModelMissing)));
+        assert!(settle(&notice, Err(OverlayView::ModelMissing)));
         assert_eq!(notice.current(), Some(OverlayView::ModelMissing));
-        assert!(notice.settle_voice_problem(Ok(())));
+        assert!(settle(&notice, Ok(())));
         assert!(!notice.is_full());
 
         // Missing files are always about the settings voice.
         notice.keep(&OverlayView::ModelMissing);
-        assert!(notice.is_voice_problem());
-        assert!(notice.settle_voice_problem(Ok(())));
+        assert!(notice.voice_problem().is_some());
+        assert!(settle(&notice, Ok(())));
 
         // Any other failure stays whatever the voice does, and replaces a
         // voice problem as the newer notice.
         notice.keep_voice_problem(&espeak);
         notice.keep(&failure("Cannot reach TTS server"));
-        assert!(!notice.is_voice_problem());
-        assert!(!notice.settle_voice_problem(Ok(())));
-        assert!(!notice.settle_voice_problem(Err(espeak)));
+        assert_eq!(notice.voice_problem(), None);
+        assert!(!settle(&notice, Ok(())));
         assert_eq!(notice.current(), Some(failure("Cannot reach TTS server")));
+    }
+
+    #[test]
+    fn a_check_made_before_a_newer_voice_problem_settles_nothing() {
+        let notice = Notice::default();
+        notice.keep(&OverlayView::ModelMissing);
+        let checked = notice.voice_problem().unwrap();
+        // While the old voice was being found readable, a pick of another
+        // voice that cannot read came up.
+        let espeak = failure("Spanish voices need espeak-ng");
+        notice.keep_voice_problem(&espeak);
+        assert!(!notice.settle_voice_problem(checked, Ok(())));
+        assert_eq!(notice.current(), Some(espeak));
+        let fresh = notice.voice_problem().unwrap();
+        assert!(notice.settle_voice_problem(fresh, Ok(())));
     }
 
     #[test]
@@ -1153,7 +1184,7 @@ mod tests {
         );
         assert!(!shows);
         assert_eq!(changes, 1);
-        assert!(notice.is_voice_problem());
+        assert!(notice.voice_problem().is_some());
     }
 
     #[test]

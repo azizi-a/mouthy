@@ -1030,12 +1030,12 @@ pub(crate) fn recheck_settings_voice(app: &AppHandle) {
     let Some(notice) = app.try_state::<overlay::Notice>() else {
         return;
     };
-    if !notice.is_voice_problem() {
+    let Some(checked) = notice.voice_problem() else {
         return;
-    }
+    };
     let settings = settings::get_settings(app);
     let now = speech_backend(app, &settings, &settings.tts_voice, settings.tts_language);
-    if notice.settle_voice_problem(now.map(|_| ())) {
+    if notice.settle_voice_problem(checked, now.map(|_| ())) {
         overlay::notice_changed(app);
     }
 }
@@ -2746,6 +2746,12 @@ mod tests {
             .map(|_| ())
         };
         let notice = overlay::Notice::default();
+        // As `recheck_settings_voice` settles it.
+        let settle = |notice: &overlay::Notice, now| {
+            notice
+                .voice_problem()
+                .is_some_and(|checked| notice.settle_voice_problem(checked, now))
+        };
 
         // A Spanish voice without espeak-ng, as a tray pick would show it.
         let spanish = settings("ef_dora", ReadingLanguage::Voice);
@@ -2753,26 +2759,32 @@ mod tests {
             panic!("a Spanish voice needs espeak-ng");
         };
         notice.keep_voice_problem(&problem);
-        assert!(!notice.settle_voice_problem(now(&spanish)));
+        assert!(!settle(&notice, now(&spanish)));
         // Read as English needs no espeak-ng; neither does Emma.
-        assert!(notice.settle_voice_problem(now(&settings("ef_dora", ReadingLanguage::English))));
+        assert!(settle(
+            &notice,
+            now(&settings("ef_dora", ReadingLanguage::English))
+        ));
         notice.keep_voice_problem(&problem);
-        assert!(notice.settle_voice_problem(now(&settings("bf_emma", ReadingLanguage::Voice))));
+        assert!(settle(
+            &notice,
+            now(&settings("bf_emma", ReadingLanguage::Voice))
+        ));
         // Nor the server.
         notice.keep_voice_problem(&problem);
         let server = AppSettings {
             tts_backend: TtsBackend::Http,
             ..spanish.clone()
         };
-        assert!(notice.settle_voice_problem(now(&server)));
+        assert!(settle(&notice, now(&server)));
 
         // Missing files: a voice not downloaded, then one that is.
         let lewis = settings("bm_lewis", ReadingLanguage::Voice);
         assert_eq!(now(&lewis), Err(OverlayView::ModelMissing));
         notice.keep(&OverlayView::ModelMissing);
-        assert!(!notice.settle_voice_problem(now(&lewis)));
+        assert!(!settle(&notice, now(&lewis)));
         install_voices(dir.path(), &["bm_lewis"]);
-        assert!(notice.settle_voice_problem(now(&lewis)));
+        assert!(settle(&notice, now(&lewis)));
         assert!(!notice.is_full());
     }
 
