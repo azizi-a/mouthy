@@ -2,7 +2,9 @@
 
 All notable changes to this project are documented here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
-## Unreleased
+## 0.7.0 — 2026-12-22
+
+A new look: violet colours, shortcuts drawn as keys, voices listed by name, a voice menu in the tray, failed reads that stay in sight, and a Read-along overlay. English voices say words such as "read", "live" and "close" by what they mean in the sentence. Mouthy is still not signed or notarised and does not update itself.
 
 ### Added
 
@@ -31,6 +33,15 @@ All notable changes to this project are documented here. The format follows [Kee
 - Screen readers name each switch and slider in Settings.
 - Error boxes and the debug log follow the theme chosen in Settings, not only the system's.
 - Escape closes an open menu or explanation without closing anything behind it.
+
+### Notes
+
+- "Read" is said "red" only where a word next to it says past ("has read", "she read", "read it yesterday"); elsewhere it is "reed", so a past in a story ("the detective read the note") sounds like the present.
+- Lead, tear, minute, bow and used take their less common sense only where a word next to them shows it: "full of lead", "a tear in the hem", "only minute amounts", "the bow of a canoe" and "the dog is used to the noise" take the usual one.
+- British voices say "batteries" like the ballet term "batterie", stressed at the end.
+- Read-along shows the piece being spoken, a sentence or part of a long one; it does not follow word by word.
+- On Linux without the layer shell (GNOME, or `MOUTHY_NO_GTK_LAYER_SHELL=1`), Read-along's larger panel has not been seen yet.
+- The new words in the tray, the failure notices, the voice search and Read-along are in English in every language; only "Now add a key" and the language search box have translations, taken from Handy.
 
 ## 0.6.0 — 2026-12-19
 
