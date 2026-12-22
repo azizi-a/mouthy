@@ -60,7 +60,7 @@ export const OtherVoice: React.FC<OtherVoiceProps> = ({ voices, error }) => {
         )}
       </div>
       {error && (
-        <p className="mt-1 text-xs text-red-500">
+        <p className="mt-1 text-xs text-error">
           {t("settings.speech.voice.serverUnreachable", { error })}
         </p>
       )}

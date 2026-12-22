@@ -154,7 +154,7 @@ export const FileRow: React.FC<FileRowProps> = ({
         </div>
       )}
       {file?.error && !file.downloading && (
-        <p className="text-xs text-red-500">
+        <p className="text-xs text-error">
           {failure ?? t("settings.models.failed", { error: file.error })}
         </p>
       )}

@@ -54,7 +54,7 @@ export const PreviewNotice: React.FC<{ voice: string }> = ({ voice }) => {
   const { active, waiting, problem } = useVoicePreview();
   if (problem?.voice === voice) {
     return (
-      <p className="text-xs text-red-500">
+      <p className="text-xs text-error">
         {problem.problem.kind === "serverSlow"
           ? t("settings.speech.voice.serverSlow")
           : t("settings.speech.voice.previewFailed", {

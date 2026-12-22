@@ -33,11 +33,11 @@ export const Button: React.FC<ButtonProps> = ({
     // --color-warning token (theme.css) instead of the accent — for
     // buttons sitting on warning surfaces like SecureInputWarning
     warning:
-      "text-text bg-wash border-line hover:bg-warning/15 hover:border-warning focus:ring-1 focus:ring-warning",
+      "text-text bg-wash border-line hover:bg-warning-wash hover:border-warning focus:ring-1 focus:ring-warning",
     danger:
-      "text-white bg-red-600 border-line hover:bg-red-700 hover:border-red-700 focus:ring-1 focus:ring-red-500",
+      "text-background bg-error border-error hover:bg-error/80 hover:border-error/80 focus:ring-1 focus:ring-error",
     "danger-ghost":
-      "text-red-400 border-transparent hover:text-red-300 hover:bg-red-500/10 focus:bg-red-500/20",
+      "text-error border-transparent hover:bg-error-wash focus:bg-error-wash",
     ghost:
       "text-current border-transparent hover:bg-wash hover:border-logo-primary focus:bg-line",
   };
