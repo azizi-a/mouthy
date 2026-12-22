@@ -841,15 +841,9 @@ fn start_session_on_main(
     state: &TtsState,
     settings: AppSettings,
     speech: Speech,
-    mut session: Session,
+    session: Session,
 ) -> Result<(), String> {
-    if settings.overlay_style == OverlayStyle::ReadAlong {
-        session.texts = speech
-            .sentences
-            .iter()
-            .map(|chunk| chunk.text.clone())
-            .collect();
-    }
+    let session = keeping_texts(session, &settings, &speech);
     if let Err(e) = start_speech(app, settings, speech, &session.stop) {
         error!("Failed to start speech threads: {e}");
         session.stop.store(true, Ordering::SeqCst);
@@ -865,6 +859,19 @@ fn start_session_on_main(
     tray::set_tray_state(app, TrayIconState::Speaking);
     emit_speech_state(app, SessionPhase::Started, input, None);
     Ok(())
+}
+
+/// `session`, keeping each of `speech`'s sentences' text when the read-along
+/// overlay is on: only it shows them.
+fn keeping_texts(mut session: Session, settings: &AppSettings, speech: &Speech) -> Session {
+    if settings.overlay_style == OverlayStyle::ReadAlong {
+        session.texts = speech
+            .sentences
+            .iter()
+            .map(|chunk| chunk.text.clone())
+            .collect();
+    }
+    session
 }
 
 fn hotkey_released_on_main(app: &AppHandle, released_at: Instant) {
@@ -966,7 +973,7 @@ fn speaking_on_main(app: &AppHandle, stop: &Arc<AtomicBool>) {
 /// The session that owns `stop` has reached sentence `at`: its first audio,
 /// then each sentence for the read-along overlay. Nothing once it has ended.
 fn playing_on_main(app: &AppHandle, stop: &Arc<AtomicBool>, at: Playing, skipped: usize) {
-    if at.ordinal == 1 {
+    if at.first {
         speaking_on_main(app, stop);
     }
     let Some(state) = app.try_state::<TtsState>() else {
@@ -1459,6 +1466,9 @@ struct Playing {
     index: usize,
     /// Its place among those with audio, from 1.
     ordinal: usize,
+    /// The session's first report, so its first audio, though a short first
+    /// sentence may have played out unseen between two looks.
+    first: bool,
 }
 
 /// The sentences queued on the player, to tell which one it is on.
@@ -1478,8 +1488,13 @@ impl Queued {
         let index = *self.indices.get(finished)?;
         let ordinal = finished + 1;
         (ordinal > self.reported).then(|| {
+            let first = self.reported == 0;
             self.reported = ordinal;
-            Playing { index, ordinal }
+            Playing {
+                index,
+                ordinal,
+                first,
+            }
         })
     }
 }
@@ -1502,7 +1517,7 @@ fn play_chunks(
             return;
         }
         if let Some(at) = queued.reached(player.len()) {
-            if at.ordinal == 1 {
+            if at.first {
                 info!(
                     "First audio {} ms after the capture",
                     captured_at.elapsed().as_millis()
@@ -3021,7 +3036,11 @@ mod tests {
     }
 
     fn playing(index: usize, ordinal: usize) -> Playing {
-        Playing { index, ordinal }
+        Playing {
+            index,
+            ordinal,
+            first: ordinal == 1,
+        }
     }
 
     #[test]
@@ -3039,6 +3058,32 @@ mod tests {
     fn nothing_is_reported_after_a_stop() {
         let chunks = [0, 1, 2, 3].map(|index| Ok((index, vec![0; 480]))).to_vec();
         assert_eq!(reached(chunks, Some(1)), [playing(0, 1), playing(1, 2)]);
+    }
+
+    #[test]
+    fn the_first_report_is_the_first_audio_even_past_a_short_first_sentence() {
+        let mut queued = Queued::default();
+        queued.indices.push(0);
+        // A first sentence shorter than a look's interval played out unseen.
+        assert_eq!(queued.reached(0), None);
+        queued.indices.push(1);
+        assert_eq!(
+            queued.reached(1),
+            Some(Playing {
+                index: 1,
+                ordinal: 2,
+                first: true
+            })
+        );
+        queued.indices.push(2);
+        assert_eq!(
+            queued.reached(1),
+            Some(Playing {
+                index: 2,
+                ordinal: 3,
+                first: false
+            })
+        );
     }
 
     #[test]
@@ -3088,6 +3133,33 @@ mod tests {
         // Without read-along the session keeps no text.
         let plain = Some(Session::new(stop.clone(), None, Input::Selection));
         assert_eq!(current_progress(&plain, &stop, playing(0, 1), 0), None);
+    }
+
+    #[test]
+    fn a_session_keeps_its_text_only_for_read_along() {
+        let backend = local_backend("af_alloy");
+        let speech = Speech {
+            sentences: sentences_for("One. Two.", &backend),
+            backend,
+            captured_at: Instant::now(),
+        };
+        let texts = |style| {
+            let settings = AppSettings {
+                overlay_style: style,
+                ..local_settings("af_alloy")
+            };
+            let session = Session::new(Arc::new(AtomicBool::new(false)), None, Input::Selection);
+            keeping_texts(session, &settings, &speech).texts
+        };
+        let pieces: Vec<String> = speech
+            .sentences
+            .iter()
+            .map(|chunk| chunk.text.clone())
+            .collect();
+        assert!(!pieces.is_empty());
+        assert_eq!(texts(OverlayStyle::ReadAlong), pieces);
+        assert!(texts(OverlayStyle::Minimal).is_empty());
+        assert!(texts(OverlayStyle::None).is_empty());
     }
 
     #[test]
