@@ -190,3 +190,17 @@
 .ov-foot:empty {
   display: none;
 }
+
+/* Each layout paints only in a window of its own size, so what showed before
+   a resize is never drawn at the new size (overlay.rs hides the window, sends
+   the new view, then shows it). */
+@media (max-height: 99px) {
+  .ov-panel {
+    display: none;
+  }
+}
+@media (min-height: 100px) {
+  .ov-card {
+    display: none;
+  }
+}

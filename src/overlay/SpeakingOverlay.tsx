@@ -32,15 +32,17 @@ const SpeakingOverlay: React.FC = () => {
   const [progress, setProgress] = useState<SpeechProgress | null>(null);
 
   useEffect(() => {
-    // Shows and hides in the order they came; a fade-out's clear is dropped
-    // if a show came after it.
+    // A show resolves asynchronously; drop it if a later show or hide
+    // overtook it, and a fade-out's clear if a show came after it.
     let latest = 0;
-    const show = listen<ShownOverlay>("show-overlay", ({ payload }) => {
-      latest++;
+    const show = listen<ShownOverlay>("show-overlay", async ({ payload }) => {
+      const seq = ++latest;
       setProgress(null);
+      // In the app's language from the first frame, as before read-along.
+      await syncLanguageFromSettings();
+      if (seq !== latest) return;
       setShown(payload);
       setVisible(true);
-      syncLanguageFromSettings();
     });
     const hide = listen("hide-overlay", () => {
       const seq = ++latest;
