@@ -8,41 +8,22 @@ import { Button } from "../ui/Button";
 import { ResetButton } from "../ui/ResetButton";
 import { SettingContainer } from "../ui/SettingContainer";
 import { ToggleSwitch } from "../ui/ToggleSwitch";
+import { Input } from "../ui/Input";
+import { isComposingKeyEvent } from "@/lib/utils/keyboard";
+import {
+  groupVoices,
+  languageOf,
+  voiceName,
+  type VoiceGroup,
+} from "@/lib/utils/voiceName";
 import { OtherVoice } from "./OtherVoice";
 import { VoiceBlend } from "./VoiceBlend";
-import { languageOf, VoiceRow } from "./VoiceRow";
-
-const ENGLISH = ["britishEnglish", "americanEnglish"];
-const OTHER_GROUP = "other";
+import { VoiceRow } from "./VoiceRow";
 
 type VoiceIds =
   | { status: "loading" }
   | { status: "ok"; ids: string[] }
   | { status: "error"; error: string };
-
-interface Group {
-  key: string;
-  voices: string[];
-}
-
-/** `ids` grouped by language, English first, in the order they come. */
-const groupByLanguage = (
-  ids: string[],
-  language: (id: string) => string | null,
-): Group[] => {
-  const groups = new Map<string, string[]>();
-  for (const key of ENGLISH) groups.set(key, []);
-  for (const id of ids) {
-    const key = language(id) ?? OTHER_GROUP;
-    groups.set(key, [...(groups.get(key) ?? []), id]);
-  }
-  const other = groups.get(OTHER_GROUP);
-  groups.delete(OTHER_GROUP);
-  if (other) groups.set(OTHER_GROUP, other);
-  return [...groups]
-    .filter(([, voices]) => voices.length > 0)
-    .map(([key, voices]) => ({ key, voices }));
-};
 
 const Skeleton: React.FC = () => (
   <div className="px-4 py-3 space-y-3 animate-pulse">
@@ -74,6 +55,7 @@ export const VoicePicker: React.FC<VoicePickerProps> = ({
   const voice = getSetting("tts_voice") ?? "";
   const [showUninstalled, setShowUninstalled] = useState(false);
   const [showOther, setShowOther] = useState(false);
+  const [query, setQuery] = useState("");
   const [voiceIds, setVoiceIds] = useState<VoiceIds>({ status: "loading" });
 
   const catalog = list?.files.filter((file) => file.kind === "voice") ?? [];
@@ -129,13 +111,14 @@ export const VoicePicker: React.FC<VoicePickerProps> = ({
   const fileOf = (id: string): ModelFile | undefined =>
     usesServer ? undefined : catalog.find((file) => file.id === id);
 
-  const row = (id: string, key: string) => {
+  const row = (id: string, key: string, underHeading = false) => {
     const file = fileOf(id);
     return (
       <VoiceRow
         key={key}
         id={id}
         file={file}
+        underHeading={underHeading}
         active={inUse(id)}
         share={shareOf(id)}
         downloaded={file ? downloaded(id) : undefined}
@@ -177,15 +160,43 @@ export const VoicePicker: React.FC<VoicePickerProps> = ({
   // a running download stays listed so it can be followed and cancelled.
   const listUninstalled = showUninstalled || noVoiceInstalled;
   const listed = usesServer
-    ? groupByLanguage(ids, languageOf)
-    : groupByLanguage(
+    ? groupVoices(ids, languageOf, () => true)
+    : groupVoices(
         catalog
           .filter(
             (file) => listUninstalled || file.installed || file.downloading,
           )
           .map((file) => file.id),
         (id) => fileOf(id)?.language ?? null,
+        (id) => fileOf(id)?.installed ?? false,
       );
+  const heading = (key: VoiceGroup["key"]) =>
+    key === "other"
+      ? t("settings.speech.voice.otherGroup")
+      : t(`settings.models.voices.language.${key}`);
+  // The filter keeps a whole language when its heading matches, else the
+  // voices whose name or id does.
+  const needle = query.trim().toLocaleLowerCase();
+  const matches = (text: string) => text.toLocaleLowerCase().includes(needle);
+  const shown = needle
+    ? listed
+        .map((group) =>
+          matches(heading(group.key))
+            ? group
+            : {
+                ...group,
+                genders: group.genders
+                  .map(({ gender, ids }) => ({
+                    gender,
+                    ids: ids.filter(
+                      (id) => matches(voiceName(id)) || matches(id),
+                    ),
+                  }))
+                  .filter(({ ids }) => ids.length > 0),
+              },
+        )
+        .filter((group) => group.genders.length > 0)
+    : listed;
   const otherOpen = showOther || serverError !== undefined || serverEmpty;
 
   return (
@@ -219,29 +230,64 @@ export const VoicePicker: React.FC<VoicePickerProps> = ({
           grouped={true}
         />
       )}
-      {listed.length > 0 ? (
+      {listed.length > 0 && (
+        <div className="px-4 pt-1 pb-2">
+          <Input
+            type="text"
+            value={query}
+            onChange={(event) => setQuery(event.target.value)}
+            onKeyDown={(event) => {
+              // Escape clears the filter; with none it does nothing here.
+              if (
+                event.key !== "Escape" ||
+                !query ||
+                isComposingKeyEvent(event.nativeEvent)
+              )
+                return;
+              event.preventDefault();
+              event.stopPropagation();
+              setQuery("");
+            }}
+            placeholder={t("settings.speech.voice.search")}
+            aria-label={t("settings.speech.voice.search")}
+            spellCheck={false}
+            variant="compact"
+            className="w-full"
+          />
+        </div>
+      )}
+      {shown.length > 0 ? (
         <div className="max-h-[400px] overflow-y-auto">
-          {listed.map((group) => (
+          {shown.map((group) => (
             <div key={group.key}>
               <div className="sticky top-0 z-10 px-4 py-1.5 bg-background border-b border-line">
                 <h4 className="text-xs font-medium text-ink-2 uppercase tracking-wide">
-                  {group.key === OTHER_GROUP
-                    ? t("settings.speech.voice.otherGroup")
-                    : t(`settings.models.voices.language.${group.key}`)}
+                  {heading(group.key)}
                 </h4>
               </div>
-              <div className="divide-y divide-line">
-                {group.voices.map((id) => row(id, id))}
-              </div>
+              {group.genders.map(({ gender, ids }) => (
+                <div key={gender ?? "none"}>
+                  {gender && (
+                    <h5 className="px-4 pt-2 pb-1 text-xs text-ink-2">
+                      {t(`settings.models.voices.${gender}`)}
+                    </h5>
+                  )}
+                  <div className="divide-y divide-line">
+                    {ids.map((id) => row(id, id, true))}
+                  </div>
+                </div>
+              ))}
             </div>
           ))}
         </div>
       ) : (
         !serverError && (
           <p className="px-4 py-3 text-xs text-ink-2">
-            {serverEmpty
-              ? t("settings.speech.voice.serverEmpty")
-              : t("settings.speech.voice.noneListed")}
+            {needle && listed.length > 0
+              ? t("settings.speech.voice.noMatch", { query: query.trim() })
+              : serverEmpty
+                ? t("settings.speech.voice.serverEmpty")
+                : t("settings.speech.voice.noneListed")}
           </p>
         )
       )}
