@@ -40,7 +40,7 @@
         "none": "Няма настроени бързи клавиши",
         "notFound": "Бързият клавиш не е намерен",
         "pressKeys": "Натиснете клавишите...",
-        "addKey": "Now add a key",
+        "addKey": "Сега добавете клавиш",
         "unbound": "Not set",
         "bindings": {
           "speak": {
