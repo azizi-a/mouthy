@@ -16,6 +16,8 @@ export const useMegabytes = () => {
 
 interface FileRowProps {
   name: string;
+  /** Small text beside the name, such as a voice's id. */
+  detail?: string;
   /** Unset for a voice the server offers: always there, never downloaded. */
   file?: ModelFile;
   description: string;
@@ -39,6 +41,7 @@ interface FileRowProps {
 /** A model or voice: its badge, its download state and what can be done with it. */
 export const FileRow: React.FC<FileRowProps> = ({
   name,
+  detail,
   file,
   description,
   active,
@@ -97,6 +100,9 @@ export const FileRow: React.FC<FileRowProps> = ({
             <h3 className="text-sm font-medium truncate" title={name}>
               {name}
             </h3>
+            {detail && (
+              <span className="text-xs text-ink-2 truncate">{detail}</span>
+            )}
             {active && (
               <span
                 className={`text-xs px-1.5 rounded shrink-0 ${available ? "bg-logo-primary/20" : "bg-line"}`}

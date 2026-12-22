@@ -8,6 +8,7 @@ import {
   type SupportedLanguageCode,
 } from "../../i18n";
 import { useSettings } from "@/hooks/useSettings";
+import { useSettingsStore } from "@/stores/settingsStore";
 
 interface AppLanguageSelectorProps {
   descriptionMode?: "inline" | "tooltip";
@@ -22,7 +23,18 @@ export const AppLanguageSelector: React.FC<AppLanguageSelectorProps> =
     const currentLanguage = (getSupportedLanguage(settings?.app_language) ||
       i18n.language) as SupportedLanguageCode;
 
-    const languageOptions = SUPPORTED_LANGUAGES.map((lang) => ({
+    // The system's language first, then the usual order. Its default setting
+    // is the system locale, which the backend reads (`default_app_language`).
+    const systemLocale = useSettingsStore(
+      (state) => state.defaultSettings?.app_language,
+    );
+    const systemLanguage = getSupportedLanguage(systemLocale);
+    const languages = [
+      ...SUPPORTED_LANGUAGES.filter((lang) => lang.code === systemLanguage),
+      ...SUPPORTED_LANGUAGES.filter((lang) => lang.code !== systemLanguage),
+    ];
+
+    const languageOptions = languages.map((lang) => ({
       value: lang.code,
       label: `${lang.nativeName} (${lang.name})`,
     }));
@@ -43,6 +55,7 @@ export const AppLanguageSelector: React.FC<AppLanguageSelectorProps> =
           options={languageOptions}
           selectedValue={currentLanguage}
           onSelect={handleLanguageChange}
+          searchPlaceholder={t("appLanguage.search")}
         />
       </SettingContainer>
     );

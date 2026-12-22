@@ -8,41 +8,25 @@ import { Button } from "../ui/Button";
 import { ResetButton } from "../ui/ResetButton";
 import { SettingContainer } from "../ui/SettingContainer";
 import { ToggleSwitch } from "../ui/ToggleSwitch";
+import { Input } from "../ui/Input";
+import { isComposingKeyEvent } from "@/lib/utils/keyboard";
+import { fold } from "@/lib/utils/search";
+import {
+  blendPercents,
+  groupVoices,
+  languageOf,
+  voiceName,
+  type Gender,
+  type VoiceGroup,
+} from "@/lib/utils/voiceName";
 import { OtherVoice } from "./OtherVoice";
 import { VoiceBlend } from "./VoiceBlend";
-import { languageOf, VoiceRow } from "./VoiceRow";
-
-const ENGLISH = ["britishEnglish", "americanEnglish"];
-const OTHER_GROUP = "other";
+import { VoiceRow } from "./VoiceRow";
 
 type VoiceIds =
   | { status: "loading" }
   | { status: "ok"; ids: string[] }
   | { status: "error"; error: string };
-
-interface Group {
-  key: string;
-  voices: string[];
-}
-
-/** `ids` grouped by language, English first, in the order they come. */
-const groupByLanguage = (
-  ids: string[],
-  language: (id: string) => string | null,
-): Group[] => {
-  const groups = new Map<string, string[]>();
-  for (const key of ENGLISH) groups.set(key, []);
-  for (const id of ids) {
-    const key = language(id) ?? OTHER_GROUP;
-    groups.set(key, [...(groups.get(key) ?? []), id]);
-  }
-  const other = groups.get(OTHER_GROUP);
-  groups.delete(OTHER_GROUP);
-  if (other) groups.set(OTHER_GROUP, other);
-  return [...groups]
-    .filter(([, voices]) => voices.length > 0)
-    .map(([key, voices]) => ({ key, voices }));
-};
 
 const Skeleton: React.FC = () => (
   <div className="px-4 py-3 space-y-3 animate-pulse">
@@ -74,6 +58,7 @@ export const VoicePicker: React.FC<VoicePickerProps> = ({
   const voice = getSetting("tts_voice") ?? "";
   const [showUninstalled, setShowUninstalled] = useState(false);
   const [showOther, setShowOther] = useState(false);
+  const [query, setQuery] = useState("");
   const [voiceIds, setVoiceIds] = useState<VoiceIds>({ status: "loading" });
 
   const catalog = list?.files.filter((file) => file.kind === "voice") ?? [];
@@ -120,22 +105,23 @@ export const VoicePicker: React.FC<VoicePickerProps> = ({
         ? [{ id: voice, share: 1 }]
         : [];
   const blended = parts.length > 1;
-  const shareOf = (id: string) => {
-    const part = parts.find((p) => p.id === id);
-    return blended && part ? Math.round(part.share * 100) : undefined;
-  };
+  const percents = new Map(
+    blendPercents(parts).map(({ id, percent }) => [id, percent]),
+  );
+  const shareOf = (id: string) => (blended ? percents.get(id) : undefined);
   const inUse = (id: string) => parts.some((part) => part.id === id);
 
   const fileOf = (id: string): ModelFile | undefined =>
     usesServer ? undefined : catalog.find((file) => file.id === id);
 
-  const row = (id: string, key: string) => {
+  const row = (id: string, key: string, underHeading = false) => {
     const file = fileOf(id);
     return (
       <VoiceRow
         key={key}
         id={id}
         file={file}
+        underHeading={underHeading}
         active={inUse(id)}
         share={shareOf(id)}
         downloaded={file ? downloaded(id) : undefined}
@@ -177,15 +163,53 @@ export const VoicePicker: React.FC<VoicePickerProps> = ({
   // a running download stays listed so it can be followed and cancelled.
   const listUninstalled = showUninstalled || noVoiceInstalled;
   const listed = usesServer
-    ? groupByLanguage(ids, languageOf)
-    : groupByLanguage(
+    ? groupVoices(ids, languageOf, () => true)
+    : groupVoices(
         catalog
           .filter(
             (file) => listUninstalled || file.installed || file.downloading,
           )
           .map((file) => file.id),
         (id) => fileOf(id)?.language ?? null,
+        (id) => fileOf(id)?.installed ?? false,
       );
+  const heading = (key: VoiceGroup["key"]) =>
+    key === "other"
+      ? t("settings.speech.voice.otherGroup")
+      : t(`settings.models.voices.language.${key}`);
+  // Every word typed must match the voice's language, the start of its
+  // gender ("male" is not in "female"), its name or its id.
+  const words = fold(query).split(/\s+/).filter(Boolean);
+  const keeps = (key: VoiceGroup["key"], gender: Gender | null, id: string) =>
+    words.every(
+      (word) =>
+        fold(heading(key)).includes(word) ||
+        (gender !== null &&
+          [fold(t(`settings.models.voices.${gender}`)), gender].some((g) =>
+            g.startsWith(word),
+          )) ||
+        fold(voiceName(id)).includes(word) ||
+        fold(id).includes(word),
+    );
+  const shown =
+    words.length > 0
+      ? listed
+          .map((group) => ({
+            ...group,
+            genders: group.genders
+              .map(({ gender, ids }) => ({
+                gender,
+                ids: ids.filter((id) => keeps(group.key, gender, id)),
+              }))
+              .filter(({ ids }) => ids.length > 0),
+          }))
+          .filter((group) => group.genders.length > 0)
+      : listed;
+  const shownCount = shown.reduce(
+    (sum, group) =>
+      sum + group.genders.reduce((n, { ids }) => n + ids.length, 0),
+    0,
+  );
   const otherOpen = showOther || serverError !== undefined || serverEmpty;
 
   return (
@@ -219,19 +243,61 @@ export const VoicePicker: React.FC<VoicePickerProps> = ({
           grouped={true}
         />
       )}
-      {listed.length > 0 ? (
+      {listed.length > 0 && (
+        <div className="px-4 pt-1 pb-2">
+          <Input
+            type="text"
+            value={query}
+            onChange={(event) => setQuery(event.target.value)}
+            onKeyDown={(event) => {
+              // Escape clears the filter; with none it does nothing here.
+              if (
+                event.key !== "Escape" ||
+                !query ||
+                isComposingKeyEvent(event.nativeEvent)
+              )
+                return;
+              event.preventDefault();
+              event.stopPropagation();
+              setQuery("");
+            }}
+            placeholder={t("settings.speech.voice.search")}
+            aria-label={t("settings.speech.voice.search")}
+            spellCheck={false}
+            variant="compact"
+            className="w-full"
+          />
+          <p className="sr-only" aria-live="polite">
+            {words.length > 0 &&
+              t("settings.speech.voice.shown", { count: shownCount })}
+          </p>
+        </div>
+      )}
+      {shown.length > 0 ? (
         <div className="max-h-[400px] overflow-y-auto">
-          {listed.map((group) => (
-            <div key={group.key}>
+          {shown.map((group) => (
+            // A line between groups and between every subheading and row.
+            <div
+              key={group.key}
+              className="border-t border-line first:border-t-0"
+            >
               <div className="sticky top-0 z-10 px-4 py-1.5 bg-background border-b border-line">
                 <h4 className="text-xs font-medium text-ink-2 uppercase tracking-wide">
-                  {group.key === OTHER_GROUP
-                    ? t("settings.speech.voice.otherGroup")
-                    : t(`settings.models.voices.language.${group.key}`)}
+                  {heading(group.key)}
                 </h4>
               </div>
               <div className="divide-y divide-line">
-                {group.voices.map((id) => row(id, id))}
+                {group.genders.flatMap(({ gender, ids }) => [
+                  gender && (
+                    <h5
+                      key={gender}
+                      className="px-4 pt-2 pb-1 text-xs text-ink-2"
+                    >
+                      {t(`settings.models.voices.${gender}`)}
+                    </h5>
+                  ),
+                  ...ids.map((id) => row(id, id, true)),
+                ])}
               </div>
             </div>
           ))}
@@ -239,9 +305,11 @@ export const VoicePicker: React.FC<VoicePickerProps> = ({
       ) : (
         !serverError && (
           <p className="px-4 py-3 text-xs text-ink-2">
-            {serverEmpty
-              ? t("settings.speech.voice.serverEmpty")
-              : t("settings.speech.voice.noneListed")}
+            {words.length > 0 && listed.length > 0
+              ? t("settings.speech.voice.noMatch", { query: query.trim() })
+              : serverEmpty
+                ? t("settings.speech.voice.serverEmpty")
+                : t("settings.speech.voice.noneListed")}
           </p>
         )
       )}

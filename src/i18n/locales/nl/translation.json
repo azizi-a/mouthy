@@ -97,6 +97,9 @@
         "serverUnreachable": "Could not get the server's voices: {{error}}",
         "serverEmpty": "The server lists no voices. Type one under Other.",
         "noneListed": "No voice is downloaded yet.",
+        "search": "Search voices",
+        "noMatch": "No voice matches “{{query}}”",
+        "shown": "Voices shown: {{count}}",
         "noneInstalled": "No voice is downloaded yet. Download one below, or manage files on the Models page.",
         "modelMissing": "The offline model is not downloaded yet, so voices cannot speak or preview.",
         "openModels": "Open Models",
@@ -114,6 +117,7 @@
           "title": "Blend",
           "description": "Mix the voice in use with a second voice; the slider sets each one's share.",
           "with": "{{voice}} with",
+          "summary": "Blend: {{voices}}",
           "choose": "Choose a voice...",
           "none": "No other voice to blend with",
           "language": "A blend reads in its first voice's language and accent.",
@@ -163,7 +167,8 @@
         "unlistedVoice": "Voice {{voice}} has no file here: pick one below, or type a listed voice in General.",
         "downloadMissing": "Download ({{size}})",
         "failed": "The offline voice did not load: {{error}}",
-        "ready": "Ready to speak offline with the {{model}} model and the {{voice}} voice."
+        "ready": "Ready to speak offline with the {{model}} model and the {{voice}} voice.",
+        "readyBlend": "Ready to speak offline with the {{model}} model and a blend of {{voices}}."
       },
       "model": {
         "title": "Model",
@@ -387,7 +392,8 @@
   },
   "appLanguage": {
     "title": "Interfacetaal",
-    "description": "Wijzig de taal van de Mouthy-interface"
+    "description": "Wijzig de taal van de Mouthy-interface",
+    "search": "Talen zoeken"
   },
   "theme": {
     "title": "App-thema",
