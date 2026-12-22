@@ -15,10 +15,25 @@ fn main() {
     tauri_build::build()
 }
 
+/// Strings from outside the `tray` section that the tray shows too, so they
+/// read as Settings does: each path is an object whose every key becomes a
+/// field (prefix + key) or a string that becomes one (prefix is its name).
+const SHARED_TRAY_STRINGS: &[(&[&str], &str)] = &[
+    (&["settings", "models", "voices", "language"], "language_"),
+    (
+        &["settings", "speech", "voice", "otherGroup"],
+        "other_group",
+    ),
+    (
+        &["settings", "speech", "voice", "blend", "summary"],
+        "blend_summary",
+    ),
+];
+
 /// Generate tray menu translations from frontend locale files.
 ///
 /// Source of truth: src/i18n/locales/*/translation.json
-/// The English "tray" section defines the struct fields.
+/// The English "tray" section and `SHARED_TRAY_STRINGS` define the struct fields.
 fn generate_tray_translations() {
     use std::collections::BTreeMap;
     use std::fs;
@@ -29,8 +44,8 @@ fn generate_tray_translations() {
 
     println!("cargo:rerun-if-changed=../src/i18n/locales");
 
-    // Collect all locale translations
-    let mut translations: BTreeMap<String, serde_json::Value> = BTreeMap::new();
+    // Each locale's strings by field name.
+    let mut translations: BTreeMap<String, BTreeMap<String, String>> = BTreeMap::new();
 
     for entry in fs::read_dir(locales_dir).unwrap().flatten() {
         let path = entry.path();
@@ -46,17 +61,39 @@ fn generate_tray_translations() {
         let content = fs::read_to_string(&json_path).unwrap();
         let parsed: serde_json::Value = serde_json::from_str(&content).unwrap();
 
-        if let Some(tray) = parsed.get("tray").cloned() {
-            translations.insert(lang, tray);
+        let mut strings = BTreeMap::new();
+        if let Some(tray) = parsed.get("tray").and_then(|tray| tray.as_object()) {
+            for (key, value) in tray {
+                strings.insert(
+                    camel_to_snake(key),
+                    value.as_str().unwrap_or("").to_string(),
+                );
+            }
         }
+        for (json_path, prefix) in SHARED_TRAY_STRINGS {
+            let value = json_path
+                .iter()
+                .try_fold(&parsed, |value, key| value.get(*key));
+            match value {
+                Some(serde_json::Value::Object(map)) => {
+                    for (key, value) in map {
+                        strings.insert(
+                            format!("{prefix}{}", camel_to_snake(key)),
+                            value.as_str().unwrap_or("").to_string(),
+                        );
+                    }
+                }
+                Some(serde_json::Value::String(text)) => {
+                    strings.insert(prefix.to_string(), text.clone());
+                }
+                _ => {}
+            }
+        }
+        translations.insert(lang, strings);
     }
 
     // English defines the schema
-    let english = translations.get("en").unwrap().as_object().unwrap();
-    let fields: Vec<_> = english
-        .keys()
-        .map(|k| (camel_to_snake(k), k.clone()))
-        .collect();
+    let fields: Vec<String> = translations.get("en").unwrap().keys().cloned().collect();
 
     // Generate code
     let mut out = String::from(
@@ -65,10 +102,29 @@ fn generate_tray_translations() {
 
     // Struct
     out.push_str("#[derive(Debug, Clone)]\npub struct TrayStrings {\n");
-    for (rust_field, _) in &fields {
-        out.push_str(&format!("    pub {rust_field}: String,\n"));
+    for field in &fields {
+        out.push_str(&format!("    pub {field}: String,\n"));
     }
     out.push_str("}\n\n");
+
+    // A locale's missing strings, from English, so no item is ever blank.
+    out.push_str("impl TrayStrings {\n");
+    out.push_str("    fn or(mut self, english: &TrayStrings) -> Self {\n");
+    for field in &fields {
+        out.push_str(&format!(
+            "        if self.{field}.is_empty() {{ self.{field} = english.{field}.clone(); }}\n"
+        ));
+    }
+    out.push_str("        self\n    }\n\n");
+    out.push_str("    /// Every string by field name.\n");
+    out.push_str("    #[cfg(test)]\n");
+    out.push_str("    pub fn all(&self) -> Vec<(&'static str, &str)> {\n        vec![\n");
+    for field in &fields {
+        out.push_str(&format!(
+            "            (\"{field}\", self.{field}.as_str()),\n"
+        ));
+    }
+    out.push_str("        ]\n    }\n}\n\n");
 
     // Static map
     out.push_str(
@@ -76,12 +132,12 @@ fn generate_tray_translations() {
     );
     out.push_str("    let mut m = HashMap::new();\n");
 
-    for (lang, tray) in &translations {
+    for (lang, strings) in &translations {
         out.push_str(&format!("    m.insert(\"{lang}\", TrayStrings {{\n"));
-        for (rust_field, json_key) in &fields {
-            let val = tray.get(json_key).and_then(|v| v.as_str()).unwrap_or("");
+        for field in &fields {
+            let val = strings.get(field).map(String::as_str).unwrap_or("");
             out.push_str(&format!(
-                "        {rust_field}: \"{}\".to_string(),\n",
+                "        {field}: \"{}\".to_string(),\n",
                 escape_string(val)
             ));
         }

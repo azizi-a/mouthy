@@ -488,23 +488,14 @@ fn version_label() -> String {
 
 /// The lines under the version, each opening Settings, where the full story
 /// is, in Settings' order: blocked shortcuts (macOS Secure Input), then a
-/// failed read. A locale that lacks a key gets the English string rather than
-/// a blank item (build.rs emits "" for missing keys).
+/// failed read.
 fn warning_lines(inputs: &MenuInputs, strings: &TrayStrings) -> Vec<(&'static str, String)> {
-    let english = get_tray_translations(Some("en".to_string()));
-    let label = |own: &str, english: &str| if own.is_empty() { english } else { own }.to_string();
     let mut lines = Vec::new();
     if inputs.secure_input {
-        lines.push((
-            "secure_input_warning",
-            label(&strings.secure_input_warning, &english.secure_input_warning),
-        ));
+        lines.push(("secure_input_warning", strings.secure_input_warning.clone()));
     }
     if inputs.read_failed {
-        lines.push((
-            "read_failed",
-            label(&strings.read_failed, &english.read_failed),
-        ));
+        lines.push(("read_failed", strings.read_failed.clone()));
     }
     lines
 }
