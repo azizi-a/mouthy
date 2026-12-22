@@ -136,12 +136,18 @@ export const Dropdown: React.FC<DropdownProps> = ({
     : options;
   const optionId = (index: number) => `${menuId}-${index}`;
 
+  // Keeps the highlighted option in view by scrolling the list alone:
+  // scrollIntoView would also scroll the page under the open menu.
   useEffect(() => {
-    if (active >= 0)
-      document
-        .getElementById(optionId(active))
-        ?.scrollIntoView({ block: "nearest" });
-  }, [active]);
+    const list = listRef.current;
+    const option =
+      active >= 0 ? document.getElementById(optionId(active)) : null;
+    if (!list || !option) return;
+    const box = list.getBoundingClientRect();
+    const row = option.getBoundingClientRect();
+    if (row.top < box.top) list.scrollTop -= box.top - row.top;
+    else if (row.bottom > box.bottom) list.scrollTop += row.bottom - box.bottom;
+  }, [active, isOpen, maxHeight]);
 
   const selectedOption = options.find(
     (option) => option.value === selectedValue,
