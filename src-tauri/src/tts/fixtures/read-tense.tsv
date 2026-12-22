@@ -1,0 +1,161 @@
+review	past	The detective read the note and frowned.
+review	past	Once upon a time, the king read a letter from his son.
+review	past	Everyone read the memo before the meeting.
+review	past	Nobody read the terms and conditions.
+review	past	My mother read to me every night when I was small.
+review	past	The books they read were boring.
+review	past	When I read that, I laughed out loud.
+review	past	Tom read the instructions twice, then started.
+review	past	She is a well-read woman.
+review	past	It is the most widely read newspaper in the country.
+review	past	He got his palm read at the fair.
+review	past	The message read: meet me at noon.
+review	past	The sign read "No entry".
+review	past	The letter, once read, was burned.
+review	past	Read by millions, the book became a classic.
+review	past	Jane read the letter aloud.
+review	past	The teacher read the names out one by one.
+review	past	I read your email and replied this morning.
+review	past	Last week I read three books.
+review	past	Mary read it last night.
+review	present	Please read the notes from last year.
+review	present	Read the report from yesterday before the meeting.
+review	present	I read the news every morning, but yesterday I didn't.
+review	present	Kids who read every day do better at school.
+review	present	They read the news every morning.
+review	present	Students read aloud in class every day.
+review	present	You need to read the manual.
+review	present	Voices read each sentence aloud.
+review	present	Read the changelog from last month first.
+review	present	I always read the last chapter first.
+written	past	She read the email twice before replying.
+written	past	The minister read a statement outside parliament.
+written	past	Our lawyer read the contract and found two errors.
+written	past	Grandpa read the letter and smiled.
+written	past	The judge read the verdict to a silent courtroom.
+written	past	I read your message last night and agreed.
+written	past	Sarah read the report on the train home.
+written	past	The class read Hamlet last term.
+written	past	Somebody read my diary.
+written	past	He read the instructions but ignored them.
+written	past	The announcer read the winning numbers.
+written	past	Each student read a poem aloud.
+written	past	After dinner, Dad read us a story.
+written	past	The nurse read his chart and called the doctor.
+written	past	Have you read the latest update?
+written	past	Thanks, I have read your proposal.
+written	past	The email was read by everyone on the team.
+written	past	Yesterday the board read the auditor's report.
+written	present	Please read the attached agenda before Monday.
+written	present	Read the terms carefully before you sign.
+written	present	Can you read this aloud for me?
+written	present	I will read your draft tonight.
+written	present	Most people read the news on their phones.
+written	present	Children who read for pleasure learn faster.
+written	present	We read every application carefully.
+written	present	They read to their kids every night.
+written	present	Let me read that back to you.
+written	present	Do you read French?
+written	present	Don't read the comments.
+written	present	I usually read before bed.
+written	present	Our readers read the paper every morning.
+written	present	Remember to read the small print.
+unseen	present	Applications read their settings from this file at startup.
+unseen	present	Both functions read from standard input until EOF.
+unseen	past	The value read from the cache is stale.
+unseen	present	Workers read jobs from the queue and process them.
+unseen	present	Use this flag to read the configuration from a different path.
+unseen	present	If the server cannot read the certificate, it exits.
+unseen	past	Bytes read so far are counted in the header.
+unseen	present	Clients should read the response body before closing the connection.
+unseen	present	Most editors read the file in chunks.
+unseen	past	The log showed that the daemon read the wrong file.
+unseen	past	My grandmother read the newspaper aloud after breakfast.
+unseen	past	We read the whole series over the summer.
+unseen	past	They read the letter together and cried.
+unseen	past	I read about the accident in the paper.
+unseen	past	Alice read the riddle twice.
+unseen	past	Everyone in the room read the sign.
+unseen	past	The boy read the comic under the covers.
+unseen	past	As a child, I read every book in the house.
+unseen	past	He read her text and smiled.
+unseen	past	The students read the play and wrote essays.
+unseen	present	Could you read through the attached draft?
+unseen	present	I'll read it on the train tomorrow.
+unseen	past	I read your note this morning.
+unseen	past	Thanks, I read it and it looks fine.
+unseen	present	Make sure you read the safety notes.
+unseen	past	The spokesperson read a short statement to reporters.
+unseen	past	Officials read the names of the victims.
+unseen	present	Millions of people read the paper online every week.
+unseen	present	Voters rarely read the full manifesto.
+unseen	present	Do they read their email on weekends?
+unseen	past	She had already read the brief.
+unseen	past	The message I read last night was from Sam.
+unseen	present	When you read this, call me.
+unseen	past	When he read the news, he called his mother.
+unseen	present	Readers who read to the end get a bonus chapter.
+unseen	past	The headline read: Markets Fall Again.
+unseen	present	We should read the fine print together.
+unseen	past	The audience read along as the poet spoke.
+unseen	present	Our engineers read every bug report.
+unseen	past	Last year the club read twelve novels.
+review2	past	The book she read was long.
+review2	past	Everything I read was wrong.
+review2	past	The article he read is outdated.
+review2	past	The last thing I read was your note.
+review2	present	Did you read my email?
+review2	past	I read your email and I agree.
+review2	present	When you read this, call me.
+review2	present	Please read the attached file before Monday.
+review2	past	She read the contract twice before signing.
+review2	past	Our team read the proposal last week.
+review2	present	If the file is read-only, copy it first.
+review2	past	Have you read the README yet?
+review2	past	The data is read from disk on startup.
+review2	present	Students who read daily score higher.
+review2	past	Tom read the error message aloud and laughed.
+review2	present	I can't read your handwriting.
+review2	present	Read receipts are turned off.
+review2	past	Once I read the docs, everything made sense.
+review2	past	They read the terms, then they signed.
+review2	past	My daughter read three books this summer.
+review2	past	The sensor read 42 degrees at noon.
+review2	past	Everyone read the memo yesterday.
+review2	present	As I read it, the rule is clear.
+review2	past	He said the logs read OK.
+review2	present	Does the app read PDF files?
+review2	present	Can the parser read the whole file?
+review2	present	Will the script read from standard input?
+review2	present	Did the teacher read it aloud?
+review2	present	Why does the server read the config twice?
+review2	present	People in London read the Metro every morning.
+review2	present	Engineers at Google read code all day.
+review2	present	Kids in the library read quietly.
+review2	past	I read your report this morning and it is great.
+review2	past	I read the docs, and the answer is no.
+review2	past	I read the article, and it has a bug.
+review2	past	Hi Sam, I read through the draft and have a few notes.
+review2	past	Thanks, I read it over the weekend.
+review2	present	Most users never read the terms.
+review2	present	We usually read the logs first.
+review2	past	The bread was stale, so I read the label.
+review2	past	The thread was long; nobody read it.
+review2	past	He reads fast, but yesterday he read slowly.
+review2	present	Unread messages: 4. Misread it? Proofread it. Re-read it.
+review2	present	Café owners read reviews obsessively, naïvely and often.
+review2	present	Ärzte read the chart.
+review2	present	I've misread the spec; let me re-read it.
+review3	present	Only admins have read access.
+review3	present	Who has read access?
+review3	present	Users have read permission.
+review3	present	The token has read and write scopes.
+review3	present	The mode is read/write.
+review3	present	The volume is read only.
+review3	present	Permissions are read, write and execute.
+review3	present	All you have to do is read the manual.
+review3	present	Does he or she read the logs?
+review3	past	She has read the access policy.
+review3	past	Who has read the manual?
+review3	past	Has he read and signed it?
+review3	past	The data is read, then written.

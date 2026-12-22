@@ -70,7 +70,7 @@ Call the binary directly: `open -a Mouthy --args …` drops the arguments. With 
 
 Mouthy runs the [Kokoro-82M](https://huggingface.co/onnx-community/Kokoro-82M-v1.0-ONNX) voice itself, with no server. Settings → General → Speech lists the voices you have downloaded, each with Preview and Use. Turn on **Show uninstalled voices** to see all 54 and download any of them (0.5 MB each). The Blend row mixes the voice in use with a second voice on a slider, and Other… takes any voice name or a blend of up to four voices, such as `bm_lewis(70)+bm_george(30)`.
 
-A voice reads text in its own language (see Languages), and a blend reads in its first voice's. English voices starting with `b` get British pronunciations, the other English voices American, as does a voice name Mouthy does not recognise.
+A voice reads text in its own language (see Languages), and a blend reads in its first voice's. English voices starting with `b` get British pronunciations, the other English voices American, as does a voice name Mouthy does not recognise. English voices say a word by what it means in the sentence: "I read it yesterday" but "voices read aloud", "the live stream" but "where I live", "close the door" but "close by".
 
 Settings → Models manages the files: the int8 model, the fp32 model (326 MB; about twice as slow), the voices, each of which you can preview, use or delete, and the Japanese dictionary. Downloads show progress, can be cancelled and pick up where they stopped, and each file is checked against a SHA-256 that Mouthy pins. The files live in `~/Library/Application Support/com.azizi.mouthy/models/`: the Kokoro files in `kokoro-v1.0/`, the Japanese dictionary, unpacked, in `naist-jdic/`.
 
@@ -170,6 +170,9 @@ On Linux most password managers do not mark a password they copy. Mouthy refuses
 - **A short Chinese sentence read on its own can start its first third tone high,** as when only 你明天有空吗？ is selected: joining a neighbour helps only when there is one.
 - **On Linux the tray icon changes colour only after Mouthy restarts.** It suits the panel theme it finds at start, so after changing the theme (on KDE Plasma, System Settings → Colours & Themes → Global Theme) quit and start Mouthy.
 - **A clipboard larger than 16 MB is not restored;** it keeps the copied selection instead.
+- **A few English words with two meanings are said one way whatever they mean:** lead the metal sounds like lead the way, a minute detail like a minute, a ship's bow like a bow on a gift, and a tear in cloth like a tear in the eye. "Read" is said "red" only where a word next to it says so ("has read", "she read", "read it yesterday"); elsewhere it is said "reed", as Mouthy 0.6.0 said it, so a past in a story ("the detective read the note") sounds like the present. A time or "is" elsewhere in the sentence can still make a present "red" ("As mentioned earlier, you read…", "Unlike last year, users now read…", "The next step is: read the file").
+- **British voices say "batteries" like the ballet term "batterie",** stressed at the end: the pronunciation dictionary takes the word for that term's plural.
+- **British voices say a number such as 425 without "and"** ("four hundred twenty-five"), as the readings Kokoro was trained on do, and a phone number is read as numbers rather than digit by digit.
 - **Kokoro-FastAPI can hang.** Some input, such as Chinese text with an English voice, leaves the server listening but never replying, so speech fails with a timeout. Restart the server.
 
 ### The hotkey pauses (macOS Secure Input)

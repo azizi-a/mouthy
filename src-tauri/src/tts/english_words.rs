@@ -73,13 +73,18 @@ const SHORT_ENDINGS: &[&str] = &["in", "of", "up"];
 const NOT_LAST: &[&str] = &[
     "ate", "ates", "ion", "ions", "ism", "isms", "ist", "ists", "ite", "ites", "ley",
 ];
-/// Unstressed prefixes ("debounce", "rerender", "unregister").
-const PREFIXES: &[(&str, &str)] = &[("de", "dˌiː"), ("re", "ɹˌiː"), ("un", "ˌʌn")];
+/// Unstressed prefixes, American then British ("debounce", "rerender",
+/// "unregister").
+const PREFIXES: &[(&str, &str, &str)] = &[
+    ("de", "dˌi", "dˌiː"),
+    ("re", "ɹˌi", "ɹˌiː"),
+    ("un", "ˌʌn", "ˌʌn"),
+];
 /// Unstressed suffixes, American then British ("hashable", "tokenizer",
 /// "Kingsley"), after a word that may have lost a final "e" ("parsable").
 const SUFFIXES: &[(&str, &str, &str)] = &[
-    ("able", "əbə\u{200d}l", "əbə\u{200d}l"),
-    ("er", "ɚ", "ə"),
+    ("able", "əbᵊl", "əbᵊl"),
+    ("er", "əɹ", "ə"),
     ("ley", "li", "li"),
 ];
 /// Consonants an English word can start with before its first vowel; any
@@ -127,7 +132,10 @@ pub(super) fn read_unknown_words(text: &str, lexicon: &Lexicon, names: Names) ->
             c if c.is_alphabetic() => {
                 let len = word_len(&text[i..]);
                 let said = (!lone_bracket)
-                    .then(|| said_at(text, i, len, lexicon, names))
+                    .then(|| {
+                        said_at(text, i, len, lexicon, names)
+                            .or_else(|| spelled_in_joined_word(text, i, len, lexicon))
+                    })
                     .flatten();
                 match said {
                     Some((end, said)) => {
@@ -147,9 +155,34 @@ pub(super) fn read_unknown_words(text: &str, lexicon: &Lexicon, names: Names) ->
     out
 }
 
+/// Letters misaki-rs cannot read, joined to digits or symbols in one word
+/// ("sha256", "mp3", "adder/src"), spelled by name. misaki-rs reads such a
+/// word as a whole, so a fallback answer would replace the parts it read.
+fn spelled_in_joined_word(
+    text: &str,
+    i: usize,
+    len: usize,
+    lexicon: &Lexicon,
+) -> Option<(usize, String)> {
+    let word = &text[i..i + len];
+    let joins = |c: Option<char>| {
+        c.is_some_and(|c| !c.is_whitespace() && !".,;:!?'\"“”‘’()[]{}—–…".contains(c))
+    };
+    if word.len() < 2
+        || word.len() > LONGEST_WORD
+        || !word.bytes().all(|b| b.is_ascii_alphabetic())
+        || !(joins(text[..i].chars().next_back()) || joins(text[i + len..].chars().next()))
+        || misaki_reads(word, lexicon)
+    {
+        return None;
+    }
+    let phonemes = initialism(&word.to_ascii_uppercase(), lexicon)?;
+    Some((i + len, format!("[{word}](/{phonemes}/)")))
+}
+
 /// The length of a `[text](feature)` override at the start of `text`, as
 /// misaki-rs finds them.
-fn override_len(text: &str) -> Option<usize> {
+pub(super) fn override_len(text: &str) -> Option<usize> {
     let close = text.find(']').filter(|&at| at > 1)?;
     let feature = text[close + 1..].strip_prefix('(')?;
     Some(close + 2 + feature.find(')')? + 1)
@@ -157,7 +190,7 @@ fn override_len(text: &str) -> Option<usize> {
 
 /// The length of the word at the start of `text` as misaki-rs's tokeniser
 /// cuts it: letters, with apostrophes between them ("changelog's").
-fn word_len(text: &str) -> usize {
+pub(super) fn word_len(text: &str) -> usize {
     let mut len = 0;
     let mut chars = text.char_indices().peekable();
     while let Some((at, c)) = chars.next() {
@@ -267,14 +300,16 @@ fn rewrite(word: &str, lexicon: &Lexicon, names: Names) -> Option<String> {
     Some(said_as(word, phonemes, possessive, lexicon))
 }
 
-/// Phonemes for one word misaki-rs lacks. Capitals are read only as a
-/// compound ("CHANGELOG"): the rest are initialisms, which `spell_out` and
-/// misaki-rs spell.
+/// Phonemes for one word misaki-rs lacks. Capitals are read as misaki-rs
+/// reads the word in lowercase by its endings ("ALTERNATIVES"), which it does
+/// itself only when it takes them for no name, or as a compound
+/// ("CHANGELOG"): the rest are initialisms, which `spell_out` and misaki-rs
+/// spell.
 fn word_phonemes(letters: &str, lexicon: &Lexicon, names: Names) -> Option<String> {
     let lower = letters.to_ascii_lowercase();
     let capitalised = letters.starts_with(|c: char| c.is_ascii_uppercase());
     if all_capitals(letters) {
-        compound(&lower, lexicon)
+        phonemes_of(&lower, lexicon).or_else(|| compound(&lower, lexicon))
     } else if let Some(phonemes) = respell(&lower, lexicon) {
         Some(phonemes)
     } else if capitalised && names == Names::Espeak {
@@ -380,8 +415,13 @@ fn misaki_reads(word: &str, lexicon: &Lexicon) -> bool {
     {
         return true;
     }
-    if all_capitals(word.strip_suffix("'s").unwrap_or(word)) {
-        return lexicon.get_word(word, "NN", None, None).is_some();
+    let bare = word.strip_suffix("'s").unwrap_or(word);
+    if all_capitals(bare) {
+        // misaki-rs finds capitals under their capitalised entry ("Mackay");
+        // any others it spells as a proper noun's letters.
+        let mut capitalised = bare.to_ascii_lowercase();
+        capitalised[..1].make_ascii_uppercase();
+        return in_table(&capitalised);
     }
     lexicon.is_known(word, "NN")
         || lexicon.is_known(&lower, "NN")
@@ -399,12 +439,26 @@ fn read(word: &str, lexicon: &Lexicon, letters_first: bool) -> Option<String> {
         return None;
     }
     known(word, lexicon)
+        .or_else(|| american(word, lexicon, letters_first))
         .or_else(|| prefixed(word, lexicon, true))
         .or_else(|| suffixed(word, lexicon, true))
         .or_else(|| compound(word, lexicon))
         .or_else(|| plural(word, lexicon, letters_first))
+        .or_else(|| inflected(word, lexicon))
         .or_else(|| letters_first.then(|| lettered(word, lexicon)).flatten())
         .map(with_primary)
+}
+
+/// A British "-ise" spelling read as its "-ize" one, which sounds the same
+/// ("tokenising").
+fn american(word: &str, lexicon: &Lexicon, letters_first: bool) -> Option<String> {
+    const ISE: [&str; 8] = [
+        "isations", "isation", "isers", "iser", "ising", "ises", "ised", "ise",
+    ];
+    let (stem, ending) = ISE
+        .iter()
+        .find_map(|ending| Some((word.strip_suffix(ending)?, ending)))?;
+    read(&format!("{stem}iz{}", &ending[2..]), lexicon, letters_first)
 }
 
 /// `word` as `RESPELLED` or misaki-rs's lexicons have it.
@@ -448,7 +502,9 @@ fn phonemes_of(word: &str, lexicon: &Lexicon) -> Option<String> {
 
 /// A prefix and a word; with `nested`, the word may take a suffix.
 fn prefixed(word: &str, lexicon: &Lexicon, nested: bool) -> Option<String> {
-    PREFIXES.iter().find_map(|&(prefix, said)| {
+    let british = lexicon.lang == Language::EnglishGB;
+    PREFIXES.iter().find_map(|&(prefix, american, english)| {
+        let said = if british { english } else { american };
         let rest = word.strip_prefix(prefix)?;
         let rest = known(rest, lexicon)
             .or_else(|| nested.then(|| suffixed(rest, lexicon, false)).flatten())
@@ -481,6 +537,24 @@ fn plural(word: &str, lexicon: &Lexicon, letters_first: bool) -> Option<String> 
     let phonemes = read(stem, lexicon, letters_first)
         .or_else(|| read(stem.strip_suffix('e')?, lexicon, letters_first))?;
     Some(lexicon.append_s(&phonemes))
+}
+
+/// Endings misaki-rs's stem rules miss: "-ied" after a "y" word ("copied")
+/// and a doubled consonant before "-ed" ("grepped"). It reads "-ies" and a
+/// doubled consonant before "-ing" itself.
+fn inflected(word: &str, lexicon: &Lexicon) -> Option<String> {
+    if let Some(stem) = word.strip_suffix("ied") {
+        return Some(lexicon.append_ed(&known(&format!("{stem}y"), lexicon)?));
+    }
+    let stem = word.strip_suffix("ed")?;
+    let bytes = stem.as_bytes();
+    let doubled = bytes.len() >= 3
+        && bytes[bytes.len() - 1] == bytes[bytes.len() - 2]
+        && b"bdgklmnprtvz".contains(&bytes[bytes.len() - 1]);
+    if !doubled {
+        return None;
+    }
+    Some(lexicon.append_ed(&known(&stem[..stem.len() - 1], lexicon)?))
 }
 
 /// Letters said by name before a word: one vowel but "a" or "y" ("E book"),
@@ -641,7 +715,7 @@ fn inflection_stems(word: &str) -> Vec<String> {
 mod tests {
     use super::*;
     use crate::settings::ModelVariant;
-    use crate::tts::local::{phonemes_without_espeak, ModelFiles};
+    use crate::tts::local::{english_g2p, phonemes_without_espeak, Dialect, ModelFiles};
     use misaki_rs::G2P;
     use std::path::Path;
     use std::sync::OnceLock;
@@ -650,8 +724,8 @@ mod tests {
         static BRITISH: OnceLock<G2P> = OnceLock::new();
         static AMERICAN: OnceLock<G2P> = OnceLock::new();
         [
-            BRITISH.get_or_init(|| G2P::new(Language::EnglishGB)),
-            AMERICAN.get_or_init(|| G2P::new(Language::EnglishUS)),
+            BRITISH.get_or_init(|| english_g2p(Dialect::British)),
+            AMERICAN.get_or_init(|| english_g2p(Dialect::American)),
         ]
     }
 
@@ -671,9 +745,9 @@ mod tests {
         // Text, then `bm_lewis` and `af_alloy`.
         let cases = [
             ("changelog", "ʧˈAnʤlˌɒɡ", "ʧˈAnʤlˌɔɡ"),
-            ("filesystem", "fˈIlsˌɪstəm", "fˈIlsˌɪstəm"),
+            ("filesystem", "fˈIlsˌɪstɪm", "fˈIlsˌɪstəm"),
             ("frontend", "fɹˈʌntˌɛnd", "fɹˈʌntˌɛnd"),
-            ("dropdown", "dɹˈɒpdˌWn", "dɹˈɑpdˌWn"),
+            ("dropdown", "dɹˈɒpdWn", "dɹˈɑpdWn"),
             ("toolchain", "tˈuːlʧˌAn", "tˈulʧˌAn"),
             ("webview", "wˈɛbvjˌuː", "wˈɛbvjˌu"),
             ("changelogs", "ʧˈAnʤlˌɒɡz", "ʧˈAnʤlˌɔɡz"),
@@ -684,7 +758,7 @@ mod tests {
                 "ðə ʧˈAnʤlˌɔɡz dˈAt",
             ),
             ("plugin", "plˈʌɡˌɪn", "plˈʌɡˌɪn"),
-            ("plugins", "plˈʌɡˌɪnz", "plˈʌɡˌɪnz"),
+            ("plugins", "plˈʌɡɪnz", "plˈʌɡɪnz"),
             ("popup", "pˈɒpʌp", "pˈɑpʌp"),
             (
                 "CHANGELOG.md",
@@ -692,7 +766,7 @@ mod tests {
                 "ʧˈAnʤlˌɔɡ dˈɑt ˌɛmdˈi",
             ),
             // The first part stressed though its entry has no mark.
-            ("Hathaway", "hˈaθɐwˌA", "hˈæθɐwˌA"),
+            ("Hathaway", "hˈaθəwˌA", "hˈæθəwˌA"),
             ("forloop", "fˈɔːlˌuːp", "fˈɔɹlˌup"),
             ("fromstring", "fɹˈɒmstɹˌɪŋ", "fɹˈʌmstɹˌɪŋ"),
             // A letter doubled across the join is one sound; "date|time" is two.
@@ -701,39 +775,43 @@ mod tests {
             ("malloc", "mˈalˌɒk", "mˈælˌɑk"),
             ("datetime", "dˈAttˌIm", "dˈAttˌIm"),
             // Names whose parts read them.
-            ("Peterson", "pˈiːtəsˌʌn", "pˈiɾɚsˌʌn"),
+            ("Peterson", "pˈiːtəsˌʌn", "pˈiTəɹsˌʌn"),
             ("Cloudflare", "klˈWdflˌɛː", "klˈWdflˌɛɹ"),
-            ("Supabase", "sˈʌpɐbˌAs", "sˈʌpɐbˌAs"),
+            ("Supabase", "sˈʌpəbˌAs", "sˈʌpəbˌAs"),
             ("Kingsley", "kˈɪŋzli", "kˈɪŋzli"),
             ("Ashley", "ˈaʃli", "ˈæʃli"),
             ("Hadley", "hˈadli", "hˈædli"),
             // Prefixes and suffixes, one nested.
             ("debounce", "dˌiːbˈWns", "dˌibˈWns"),
-            ("unregister", "ˌʌnɹˈɛʤɪstə", "ˌʌnɹˈɛʤɪstɚ"),
-            ("tokenizer", "tˈQkənˌIzə", "tˈOkənˌIzɚ"),
+            ("unregister", "ˌʌnɹˈɛʤɪstə", "ˌʌnɹˈɛʤəstəɹ"),
+            ("tokenizer", "tˈQkənIzə", "tˈOkənˌIzəɹ"),
             ("hashable", "hˈaʃəbᵊl", "hˈæʃəbᵊl"),
-            ("deserializer", "dˌiːsˈɪəɹiᵊlˌIzə", "dˌisˈɪɹiᵊlˌIzɚ"),
+            ("deserializer", "dˌiːsˈɪəɹɪəlIzə", "dˌisˈɪɹiəlˌIzəɹ"),
             // Letters said by name, in lower case only.
             ("tsconfig", "tˌiːˌɛskˈɒnfˌɪɡ", "tˌiˌɛskˈɑnfˌɪɡ"),
             ("ebook", "ˌiːbˈʊk", "ˌibˈʊk"),
             // Respelled.
             ("sudo", "sˈuːdˌQ", "sˈudˌO"),
             ("kubectl", "kjˌuːbkəntɹˈQl", "kjˌubkəntɹˈOl"),
-            ("kubernetes", "kˌuːbˌɜːnˈɛtˌiːz", "kˌubˌɜnˈɛtˌiz"),
+            ("kubernetes", "kˌuːbˌɜːnˈɛtˌiːz", "kˌubˌɜɹnˈɛtˌiz"),
             ("hashtable", "hˈaʃtˌAbᵊl", "hˈæʃtˌAbᵊl"),
-            ("userid", "jˈuːzəˌIdˌiː", "jˈuzɚˌIdˌi"),
+            ("userid", "jˈuːzəˌIdˌiː", "jˈuzəɹˌIdˌi"),
             ("foreach", "fˈɔːˌiːʧ", "fˈɔɹˌiʧ"),
             ("Xcode", "ˈɛkskˌQd", "ˈɛkskˌOd"),
             // Identifiers: each part read, an initialism as one.
             ("getChangelog", "ɡɛt ʧˈAnʤlˌɒɡ", "ɡɛt ʧˈAnʤlˌɔɡ"),
             ("getUrl", "ɡɛt jˌuːˌɑːˈɛl", "ɡɛt jˌuˌɑɹˈɛl"),
             ("ApiClient", "ˌApˌiːˈI klˈIənt", "ˌApˌiˈI klˈIənt"),
-            ("parseJson", "pˈɑːs ʤˈAsᵊn", "pˈɑɹs ʤˈAsᵊn"),
-            ("HttpServer", "ˌAʧtˌiːtˌiːpˈiː sˈɜːvə", "ˌAʧtˌitˌipˈi sˈɜvɚ"),
+            ("parseJson", "pˈɑːz ʤˈAsᵊn", "pˈɑɹs ʤˈAsᵊn"),
+            (
+                "HttpServer",
+                "ˌAʧtˌiːtˌiːpˈiː sˈɜːvə",
+                "ˌAʧtˌitˌipˈi sˈɜɹvəɹ",
+            ),
             (
                 "UrlSearchParams",
                 "jˌuːˌɑːˈɛl sˈɜːʧ pˈaɹəmz",
-                "jˌuˌɑɹˈɛl sˈɜʧ pˈæɹəmz",
+                "jˌuˌɑɹˈɛl sˈɜɹʧ pˈæɹəmz",
             ),
             // As before.
             (
@@ -742,9 +820,9 @@ mod tests {
                 "ði ˌApˌiˈI jˌuˌɑɹˈɛl",
             ),
             ("npm", "ˈɛn pˈiː ˈɛm", "ˈɛn pˈi ˈɛm"),
-            ("user_name", "jˈuːzə nˈAm", "jˈuzɚ nˈAm"),
+            ("user_name", "jˈuːzənˌAm", "jˈuzəɹnˌAm"),
             ("codebase", "kˈQdbAs", "kˈOdbˌAs"),
-            ("timestamp", "tˈImstamp", "tˈImstæmp"),
+            ("timestamp", "tˈImstamp", "tˈImstˌæmp"),
             ("readme", "ɹˈiːd mˌiː", "ɹˈid mˌi"),
         ];
         let texts: Vec<&str> = cases.iter().map(|&(text, _, _)| text).collect();
@@ -775,11 +853,11 @@ mod tests {
     fn a_word_broken_at_a_hyphen_reads_whole() {
         // Text, then `bm_lewis` and `af_alloy`.
         let cases = [
-            ("imple-mentation", "ˌɪmplɪməntˈAʃən", "ˌɪmplɪməntˈAʃən"),
+            ("imple-mentation", "ˌɪmplɪmɛntˈAʃᵊn", "ˌɪmpləməntˈAʃən"),
             (
                 "imple\u{2010}mentation",
-                "ˌɪmplɪməntˈAʃən",
-                "ˌɪmplɪməntˈAʃən",
+                "ˌɪmplɪmɛntˈAʃᵊn",
+                "ˌɪmpləməntˈAʃən",
             ),
             ("chan-gelog", "ʧˈAnʤlˌɒɡ", "ʧˈAnʤlˌɔɡ"),
         ];
@@ -897,12 +975,43 @@ mod tests {
     }
 
     #[test]
+    fn endings_misaki_misses_read_from_their_stem() {
+        let [british, american] = lexicons();
+        assert_eq!(inflected("copied", british).as_deref(), Some("kˈɒpid"));
+        assert_eq!(inflected("grepped", american).as_deref(), Some("ɡɹˈɛpt"));
+        assert_eq!(inflected("queries", british), None);
+        assert_eq!(inflected("bed", british), None);
+        assert_eq!(
+            read_unknown_words("I grepped it", british, Names::Here),
+            "I [grepped](/ɡɹˈɛpt/) it"
+        );
+    }
+
+    #[test]
+    fn letters_joined_to_digits_or_symbols_are_spelled() {
+        let [british, _] = lexicons();
+        for (text, said) in [
+            ("utf8", "[utf](/jˌuːtˌiːˈɛf/)8"),
+            ("ssh2 keys", "[ssh](/ˌɛsˌɛsˈAʧ/)2 keys"),
+            ("img/src/lib", "[img](/ˌIˌɛmʤˈiː/)/[src](/ˌɛsˌɑːsˈiː/)/lib"),
+            // misaki-rs reads "file" and "sha", and a single letter.
+            ("file2 x2 sha256", "file2 x2 sha256"),
+        ] {
+            assert_eq!(
+                read_unknown_words(text, british, Names::Here),
+                said,
+                "{text}"
+            );
+        }
+    }
+
+    #[test]
     fn overrides_already_in_the_text_are_kept() {
         let [british, _] = lexicons();
         let text = "[IDs](/ˌIdˈiːz/) and [changelog](/x/) in the changelog";
         assert_eq!(
             read_unknown_words(text, british, Names::Here),
-            "[IDs](/ˌIdˈiːz/) and [changelog](/x/) in the [changelog](/t\u{200d}ʃˈe\u{200d}ɪnd\u{200d}ʒlˌɒɡ/)"
+            "[IDs](/ˌIdˈiːz/) and [changelog](/x/) in the [changelog](/ʧˈAnʤlˌɒɡ/)"
         );
     }
 

@@ -6,18 +6,21 @@
 //! sessions; one session at a time holds it.
 
 use super::catalog::VoiceLanguage;
+use super::english_rules;
 use super::english_words::{self, Names};
 use super::espeak;
 use super::ja;
 use super::ja_dictionary::{self, Tagger};
+use super::supplement;
 use super::text::{self, expand_abbreviations, expand_numbers, joins_numbers, spell_out, Marks};
 use super::voice::{is_voice_name, VoiceSpec};
 use super::zh;
 use super::SAMPLE_RATE;
 use crate::settings::ModelVariant;
 use log::{debug, error, info, trace, warn};
+use misaki_rs::fallback::FallbackError;
 use misaki_rs::lexicon::Lexicon;
-use misaki_rs::{Language, G2P};
+use misaki_rs::{Fallback, Language, G2P};
 use ort::environment::Environment;
 use ort::logging::LogLevel;
 use ort::session::builder::AutoDevicePolicy;
@@ -83,31 +86,6 @@ const SPACE_ID: i64 = 16;
 /// `;:,.!?—…`: where a long input can be cut without breaking a phrase.
 const PAUSE_IDS: &[i64] = &[1, 2, 3, 4, 5, 6, 9, 10];
 
-/// misaki-rs 0.6 lexicons tie diphthongs and affricates with U+200D, eSpeak
-/// style; Kokoro was trained on misaki's single-symbol forms.
-pub(super) const TIES_COMMON: &[(&str, &str)] = &[
-    ("e\u{200d}ɪ", "A"),
-    ("a\u{200d}ɪ", "I"),
-    ("a\u{200d}ʊ", "W"),
-    ("ɔ\u{200d}ɪ", "Y"),
-    ("d\u{200d}ʒ", "ʤ"),
-    ("t\u{200d}ʃ", "ʧ"),
-    ("ə\u{200d}l", "ᵊl"),
-    ("ɬ", "l"),
-];
-const TIES_GB: &[(&str, &str)] = &[
-    ("ə\u{200d}ʊ", "Q"),
-    ("i\u{200d}ə", "ɪə"),
-    ("e\u{200d}ə", "ɛː"),
-];
-/// Runs in order: `ː‍ɹ` must go before every other `ː` is dropped.
-const TIES_US: &[(&str, &str)] = &[
-    ("o\u{200d}ʊ", "O"),
-    ("ː\u{200d}ɹ", "ɹ"),
-    ("ː", ""),
-    ("n\u{329}", "ᵊn"),
-];
-
 /// Only one ONNX Runtime environment may exist per process, and it must
 /// outlive every session, so it is built once and never dropped.
 static ENVIRONMENT: OnceLock<Result<Environment, String>> = OnceLock::new();
@@ -164,13 +142,6 @@ impl Dialect {
         match self {
             Dialect::British => Language::EnglishGB,
             Dialect::American => Language::EnglishUS,
-        }
-    }
-
-    fn ties(self) -> &'static [(&'static str, &'static str)] {
-        match self {
-            Dialect::British => TIES_GB,
-            Dialect::American => TIES_US,
         }
     }
 }
@@ -806,15 +777,40 @@ fn build_session(environment: &Environment, path: &Path) -> ort::Result<Session>
 fn build_g2p(reading: &Reading) -> G2P {
     let started = Instant::now();
     let dialect = Dialect::of(reading.language);
-    let (g2p, unknown_words) = match reading.english_espeak() {
+    let (mut g2p, unknown_words) = match reading.english_espeak() {
         Some(program) => (espeak::g2p(dialect, program.clone()), "espeak-ng"),
-        None => (G2P::new(dialect.language()), "spelling"),
+        None => (spelling_g2p(dialect), "spelling"),
     };
+    supplement::add(&mut g2p.lexicon, dialect);
     info!(
         "Loaded the {dialect:?} English lexicon ({unknown_words} for unknown words) in {} ms",
         started.elapsed().as_millis()
     );
     g2p
+}
+
+/// A misaki G2P that spells each word it cannot read, as misaki-rs 0.6 did.
+pub(super) fn spelling_g2p(dialect: Dialect) -> G2P {
+    let spellings = Arc::new(OnceLock::new());
+    let fallback = Spell(spellings.clone());
+    let g2p = G2P::with_fallback(dialect.language(), Some(Box::new(fallback)));
+    // Spell declines every word until this is set, so reading the letters cannot recurse.
+    let _ = spellings.set(espeak::Spellings::of(&g2p));
+    g2p
+}
+
+/// Spells one plain word letter by letter. misaki-rs also asks about a word
+/// joined to digits or symbols ("sha256", "<link>") and keeps the parts it
+/// read unless the fallback answers, so those are left to it.
+pub(super) struct Spell(pub(super) Arc<OnceLock<espeak::Spellings>>);
+
+impl Fallback for Spell {
+    fn phonemize(&self, word: &str) -> Result<String, FallbackError> {
+        match self.0.get() {
+            Some(spellings) if espeak::is_plain_word(word) => Ok(spellings.spell(word)),
+            _ => Err(FallbackError::NoPhonemes { word: word.into() }),
+        }
+    }
 }
 
 fn run(
@@ -1001,7 +997,7 @@ fn text_to_phonemes(
     let (raw, _) = g2p
         .g2p(&reading(g2p, names, text, language))
         .map_err(|e| format!("Cannot phonemise the text: {e}"))?;
-    Ok(to_kokoro_phonemes(&raw, Dialect::of(language)))
+    Ok(tidy_spacing(&raw))
 }
 
 /// The symbols the local voice for `files` reads each of `texts` as, without
@@ -1034,16 +1030,42 @@ fn phonemes_with(files: &ModelFiles, texts: &[String], tagger: Option<&Tagger>) 
         .collect()
 }
 
+/// The G2P a session reads `dialect` with when espeak-ng is off.
+#[cfg(test)]
+pub(super) fn english_g2p(dialect: Dialect) -> G2P {
+    build_g2p(&Reading {
+        language: english_of(dialect),
+        english_fallback: false,
+        espeak: None,
+    })
+}
+
+/// `text` as Mouthy hands it to misaki-rs in `dialect`, espeak-ng off.
+#[cfg(test)]
+pub(super) fn prepared_english(g2p: &G2P, dialect: Dialect, text: &str) -> String {
+    reading(g2p, Names::Here, text, english_of(dialect))
+}
+
+#[cfg(test)]
+fn english_of(dialect: Dialect) -> VoiceLanguage {
+    match dialect {
+        Dialect::British => VoiceLanguage::BritishEnglish,
+        Dialect::American => VoiceLanguage::AmericanEnglish,
+    }
+}
+
 /// `text` as misaki-rs should get it: plain characters and, in English,
-/// abbreviations and numbers in words, initialisms spelled, and words its
-/// lexicons lack read from the words they are made of.
+/// abbreviations and numbers in words, initialisms spelled, "read" in its
+/// tense, and words its lexicons lack read from the words they are made of.
 fn reading(g2p: &G2P, names: Names, text: &str, language: VoiceLanguage) -> String {
     let plain = plain_text(text, language);
     if !is_english(language) {
         return plain;
     }
-    let words = expand_numbers(&expand_abbreviations(&plain));
-    english_words::read_unknown_words(&spell_out(&words, &g2p.lexicon), &g2p.lexicon, names)
+    let codes = english_rules::code_hyphens(&expand_abbreviations(&plain));
+    let words = english_rules::number_hyphens(&expand_numbers(&codes));
+    let words = english_rules::words(&spell_out(&words, &g2p.lexicon), &g2p.lexicon);
+    english_words::read_unknown_words(&words, &g2p.lexicon, names)
 }
 
 fn is_english(language: VoiceLanguage) -> bool {
@@ -1148,6 +1170,13 @@ fn plain_text(text: &str, language: VoiceLanguage) -> String {
             '[' => out.push('('),
             ']' => out.push(')'),
             '’' | '‘' | 'ʼ' => out.push('\''),
+            // An acute accent typed for an apostrophe ("doesn´t").
+            '´' if fold
+                && out.ends_with(|c: char| c.is_alphabetic())
+                && text[i + c.len_utf8()..].starts_with(char::is_alphabetic) =>
+            {
+                out.push('\'')
+            }
             // misaki keeps these in Chinese, and Kokoro has tokens for them.
             '“' | '”' if language == VoiceLanguage::Mandarin => out.push(c),
             '“' | '”' | '„' => out.push('"'),
@@ -1184,21 +1213,8 @@ fn is_spaced_dash(before: &str, after: &str) -> bool {
         && !joins_numbers(before, after)
 }
 
-/// Turns misaki-rs output into the symbols Kokoro was trained on: tied
-/// diphthongs and affricates become single symbols, and spacing follows
-/// misaki's Python output.
-fn to_kokoro_phonemes(raw: &str, dialect: Dialect) -> String {
-    let untied = TIES_COMMON
-        .iter()
-        .chain(dialect.ties())
-        .fold(raw.to_string(), |s, (from, to)| s.replace(from, to))
-        // Triphthongs such as `a‍ɪ‍ə` keep their second tie.
-        .replace('\u{200d}', "");
-    tidy_spacing(&untied)
-}
-
-/// misaki-rs ends every token with a space, punctuation included; Kokoro was
-/// trained with punctuation attached to the word before it.
+/// misaki-rs leaves a space where a symbol read as nothing; Kokoro was
+/// trained on single spaces, with punctuation attached to the word before it.
 fn tidy_spacing(phonemes: &str) -> String {
     let mut out = String::with_capacity(phonemes.len());
     for c in phonemes.chars() {
@@ -1295,35 +1311,6 @@ mod tests {
     use misaki_rs::Fallback;
     use std::collections::{BTreeSet, HashMap};
 
-    fn kokoro(raw: &str, dialect: Dialect) -> String {
-        to_kokoro_phonemes(raw, dialect)
-    }
-
-    #[test]
-    fn british_ties_become_single_symbols() {
-        // The triphthong's second tie has no symbol of its own.
-        assert_eq!(
-            kokoro("ɡˈə\u{200d}ʊ fa\u{200d}ɪ\u{200d}ə", Dialect::British),
-            "ɡˈQ fIə"
-        );
-    }
-
-    #[test]
-    fn american_ties_become_single_symbols() {
-        // `ː‍ɹ` must be replaced before every other `ː` is dropped.
-        assert_eq!(
-            kokoro("bˈɜː\u{200d}ɹd fˈɑːðɚ", Dialect::American),
-            "bˈɜɹd fˈɑðɚ"
-        );
-    }
-
-    #[test]
-    fn gb_ties_stay_british() {
-        // US-only rows must not touch British output, and vice versa.
-        assert_eq!(kokoro("ɡˈo\u{200d}ʊ fˈɑː", Dialect::British), "ɡˈoʊ fˈɑː");
-        assert_eq!(kokoro("ɡˈə\u{200d}ʊ", Dialect::American), "ɡˈəʊ");
-    }
-
     #[test]
     fn spacing_collapses_runs_and_trims() {
         assert_eq!(tidy_spacing("  a   b  "), "a b");
@@ -1360,10 +1347,10 @@ mod tests {
         })
     }
 
-    fn unmapped(dialect: Dialect, lexicons: &[HashMap<String, PhonemeEntry>]) -> BTreeSet<char> {
+    fn unmapped(lexicons: &[HashMap<String, PhonemeEntry>]) -> BTreeSet<char> {
         let mut missing = BTreeSet::new();
         for phonemes in lexicons.iter().flat_map(lexicon_symbols) {
-            for c in kokoro(phonemes, dialect).chars() {
+            for c in phonemes.chars() {
                 if !VOCAB.iter().any(|(symbol, _)| *symbol == c) {
                     missing.insert(c);
                 }
@@ -1378,7 +1365,7 @@ mod tests {
             misaki_rs::data::load_gb_gold(),
             misaki_rs::data::load_gb_silver(),
         ];
-        assert_eq!(unmapped(Dialect::British, &lexicons), BTreeSet::new());
+        assert_eq!(unmapped(&lexicons), BTreeSet::new());
     }
 
     #[test]
@@ -1387,7 +1374,7 @@ mod tests {
             misaki_rs::data::load_us_gold(),
             misaki_rs::data::load_us_silver(),
         ];
-        assert_eq!(unmapped(Dialect::American, &lexicons), BTreeSet::new());
+        assert_eq!(unmapped(&lexicons), BTreeSet::new());
     }
 
     #[test]
@@ -1399,7 +1386,7 @@ mod tests {
             "Is this your coat, or hers?",
         ] {
             let (raw, _) = g2p.g2p(text).unwrap();
-            let phonemes = to_kokoro_phonemes(&raw, Dialect::British);
+            let phonemes = tidy_spacing(&raw);
             let (ids, dropped) = token_ids(&phonemes);
             assert_eq!(dropped, 0, "{text} -> {phonemes}");
             assert!(!ids.is_empty());
@@ -1446,7 +1433,7 @@ mod tests {
 
     #[test]
     fn only_english_has_numbers_abbreviations_and_initialisms_rewritten() {
-        let g2p = G2P::new(Language::EnglishUS);
+        let g2p = english_g2p(Dialect::American);
         let text = "Dr. Smith paid $5 for the API.";
         assert_eq!(
             reading(&g2p, Names::Here, text, VoiceLanguage::Spanish),
@@ -1471,6 +1458,7 @@ mod tests {
             ("naïve", "naive"),
             ("ﬁnal", "final"),
             ("donʼt", "don't"),
+            ("doesn´t", "doesn't"),
             ("‘Café’", "'Cafe'"),
         ] {
             let (read, _) = g2p.g2p(&plain_english(typed)).unwrap();
@@ -1502,25 +1490,120 @@ mod tests {
 
     #[test]
     fn initialisms_read_as_letter_names() {
-        let gb = G2P::new(Language::EnglishGB);
+        let gb = english_g2p(Dialect::British);
         let read_gb = |text| read(&gb, VoiceLanguage::BritishEnglish, text);
         assert_eq!(read_gb("Your ID"), "jˌɔː ˌIdˈiː");
         assert_eq!(read_gb("the API URL"), "ði ˌApˌiːˈI jˌuːˌɑːˈɛl");
         // Spaced letters would get the article's "ɐ" for this "A".
-        assert_eq!(read_gb("I use API keys"), "ˌI jˈuːs ˌApˌiːˈI kˈiːz");
+        assert_eq!(read_gb("I use API keys"), "ˌI jˈuːz ˌApˌiːˈI kˈiːz");
         assert_eq!(read_gb("IDs"), "ˌIdˈiːz");
-        assert_eq!(read_gb("The U.S.'s debt"), "ði jˌuːˈɛsɪz dˈɛt");
-        assert_eq!(read_gb("the US government"), "ði jˌuːˈɛs ɡˈʌvənmənt");
-        assert_eq!(read_gb("at 7 a.m."), "at sˈɛvən ˌAˈɛm.");
-        let us = G2P::new(Language::EnglishUS);
+        assert_eq!(read_gb("The U.S.'s debt"), "ðə jˌuːˈɛsɪz dˈɛt");
+        assert_eq!(read_gb("the US government"), "ðə jˌuːˈɛs ɡˈʌvnmᵊnt");
+        assert_eq!(read_gb("at 7 a.m."), "at sˈɛvᵊn ˌAˈɛm.");
+        let us = english_g2p(Dialect::American);
         let read_us = |text| read(&us, VoiceLanguage::AmericanEnglish, text);
         assert_eq!(read_us("Your ID"), "jˌʊɹ ˌIdˈi");
         assert_eq!(read_us("macOS"), "mˈæk ˌOˈɛs");
     }
 
     #[test]
+    fn the_fallback_spells_only_plain_words() {
+        let spellings = Arc::new(OnceLock::new());
+        let spell = Spell(spellings.clone());
+        let _ = spellings.set(espeak::Spellings::of(&G2P::new(Language::EnglishGB)));
+        for word in ["sha256", "foo-bar", "$%", "naïve"] {
+            assert!(
+                matches!(spell.phonemize(word), Err(FallbackError::NoPhonemes { .. })),
+                "{word}"
+            );
+        }
+        assert_eq!(spell.phonemize("zxq").unwrap(), "zˈiː ˈɛks kjˈuː");
+        // Each letter by name: misaki-rs reads a lone "a" as the article.
+        assert_eq!(
+            spell.phonemize("strasse").unwrap(),
+            "ˈɛs tˈiː ˈɑː ˈA ˈɛs ˈɛs ˈiː"
+        );
+        let long = "zxq".repeat(20);
+        assert!(spell.phonemize(&long).is_ok());
+        let g2p = english_g2p(Dialect::British);
+        let read = read(
+            &g2p,
+            VoiceLanguage::BritishEnglish,
+            &format!("a {long} word"),
+        );
+        assert!(!read.contains('❓') && read.len() > 60, "{read}");
+    }
+
+    #[test]
+    fn british_ise_spellings_read_as_misaki_reads_them() {
+        for dialect in [Dialect::British, Dialect::American] {
+            let g2p = english_g2p(dialect);
+            let plain = G2P::new(dialect.language());
+            let language = english_of(dialect);
+            let sentence = "We are finalising the report and personalising the emails.";
+            assert_eq!(
+                read(&g2p, language, sentence),
+                plain.g2p(sentence).unwrap().0
+            );
+            let finalising = plain.g2p("finalising").unwrap().0;
+            let capitals = read(&g2p, language, "FINALISING the finaliser.");
+            assert!(capitals.starts_with(&finalising), "{dialect:?}: {capitals}");
+            let expected = match dialect {
+                Dialect::British => ["tˈQkənIzɪŋ ɪz slˈQ.", "tˈQkənIzə", "dənˈiːz"],
+                Dialect::American => ["tˈOkənˌIzɪŋ ɪz slˈO.", "tˈOkənˌIzəɹ", "dənˈiz"],
+            };
+            for (text, expected) in ["Tokenising is slow.", "tokeniser", "Denise"]
+                .iter()
+                .zip(expected)
+            {
+                assert_eq!(read(&g2p, language, text), expected, "{dialect:?}");
+            }
+            for (british, american) in [("tokenising", "tokenizing"), ("tokeniser", "tokenizer")] {
+                let read_as = |word| read(&g2p, language, word);
+                assert_eq!(
+                    read_as(british),
+                    read_as(american),
+                    "{dialect:?}: {british}"
+                );
+                assert!(!read_as(british).contains('❓'), "{dialect:?}: {british}");
+            }
+        }
+    }
+
+    #[test]
+    fn capitals_read_as_their_lowercase_words() {
+        let unstressed = |p: String| p.replace(['ˈ', 'ˌ'], "");
+        for dialect in [Dialect::British, Dialect::American] {
+            let g2p = english_g2p(dialect);
+            let language = english_of(dialect);
+            for word in [
+                "alternatives",
+                "averages",
+                "assistants",
+                "applies",
+                "settings",
+                "downloads",
+                "updated",
+                "warranties",
+            ] {
+                let lower = unstressed(read(&g2p, language, &format!("the {word} here")));
+                for written in [word.to_ascii_uppercase(), capitalised(word)] {
+                    let read = unstressed(read(&g2p, language, &format!("the {written} here")));
+                    assert_eq!(read, lower, "{dialect:?}: {written}");
+                }
+            }
+        }
+    }
+
+    fn capitalised(word: &str) -> String {
+        let mut out = word.to_string();
+        out[..1].make_ascii_uppercase();
+        out
+    }
+
+    #[test]
     fn words_in_capitals_and_known_names_read_as_before() {
-        let g2p = G2P::new(Language::EnglishGB);
+        let g2p = english_g2p(Dialect::British);
         for text in [
             "NASA",
             "RAM",
@@ -1533,7 +1616,7 @@ mod tests {
             let (raw, _) = g2p.g2p(text).unwrap();
             assert_eq!(
                 read(&g2p, VoiceLanguage::BritishEnglish, text),
-                to_kokoro_phonemes(&raw, Dialect::British),
+                tidy_spacing(&raw),
                 "{text}"
             );
         }
@@ -1541,10 +1624,10 @@ mod tests {
 
     #[test]
     fn camel_case_reads_as_its_words() {
-        let g2p = G2P::new(Language::EnglishGB);
+        let g2p = english_g2p(Dialect::British);
         let read_gb = |text| read(&g2p, VoiceLanguage::BritishEnglish, text);
         assert_eq!(read_gb("GitHub"), read_gb("Git Hub"));
-        assert_eq!(read_gb("HTMLParser"), "ˌAʧtˌiːˌɛmˈɛl pˈɑːsə");
+        assert_eq!(read_gb("HTMLParser"), "ˌAʧtˌiːˌɛmˈɛl pˈɑːzə");
         assert_eq!(read_gb("iPhone"), "ˈI fˈQn");
         assert_eq!(read_gb("JSON"), "ʤˈAsᵊn");
         assert_eq!(read_gb("YAML"), "jˈam ˌɛl");
@@ -1552,15 +1635,15 @@ mod tests {
 
     #[test]
     fn a_stop_inside_a_name_is_no_sentence_end() {
-        let g2p = G2P::new(Language::EnglishGB);
+        let g2p = english_g2p(Dialect::British);
         let read_gb = |text| read(&g2p, VoiceLanguage::BritishEnglish, text);
         assert_eq!(
             read_gb("Use Node.js today."),
-            "jˈuːs nˈQd dˈɒt ʤˌAˈɛs tədˈA."
+            "jˈuːz nˈQd dˈɒt ʤˌAˈɛs tədˈA."
         );
         assert_eq!(read_gb("Tools, e.g. hammers."), "tˈuːlz, ˌiːʤˈiː hˈaməz.");
-        assert_eq!(read_gb("the U.S. team"), "ði jˌuːˈɛs tˈiːm");
-        assert_eq!(read_gb("Live in the U.S."), "lˈɪv ɪn ði jˌuːˈɛs.");
+        assert_eq!(read_gb("the U.S. team"), "ðə jˌuːˈɛs tˈiːm");
+        assert_eq!(read_gb("Live in the U.S."), "lˈɪv ɪn ðə jˌuːˈɛs.");
         assert!(read_gb("in the U.S. Analysts expect").contains("jˌuːˈɛs. "));
         assert_eq!(
             read_gb("README.md and ort.pyke.io"),
@@ -1575,7 +1658,7 @@ mod tests {
 
     #[test]
     fn titles_and_abbreviations_lose_their_stop() {
-        let g2p = G2P::new(Language::EnglishGB);
+        let g2p = english_g2p(Dialect::British);
         let sentence = "Dr. Smith met Mr. Jones at 7.30pm.";
         assert_eq!(
             reading(&g2p, Names::Here, sentence, VoiceLanguage::BritishEnglish),
@@ -1590,7 +1673,7 @@ mod tests {
 
     #[test]
     fn brackets_in_the_text_keep_their_words() {
-        let g2p = G2P::new(Language::EnglishGB);
+        let g2p = english_g2p(Dialect::British);
         let read_gb = |text| read(&g2p, VoiceLanguage::BritishEnglish, text);
         for (text, parenthesised) in [
             (
@@ -1614,11 +1697,11 @@ mod tests {
         }
         assert_eq!(
             read_gb("He said [the CEO] would resign."),
-            "hˌiː sˈɛd ðə sˌiːˌiːˈQ wʊd ɹɪzˈIn."
+            "hˌiː sˈɛd (ðə sˌiːˌiːˈQ) wʊd ɹɪzˈIn."
         );
         assert_eq!(
             read_gb("[TODO: fix the API before release]"),
-            "tə dˈuː: fˈɪks ði ˌApˌiːˈI bɪfˌɔː ɹɪlˈiːs"
+            "(tə dˈuː: fˈɪks ði ˌApˌiːˈI bɪfˈɔː ɹɪlˈiːs)"
         );
     }
 
@@ -1893,7 +1976,7 @@ mod tests {
         assert_eq!(japanese("きょうはOKです。"), "kʲoɯha ˌOkˈA desɨ.");
         assert_eq!(
             japanese("これはiPhone 15です。"),
-            "koɾeha ˈI fˈOn fˈɪftin desɨ."
+            "koɾeha ˈI fˈOn fˌɪftˈin desɨ."
         );
         assert_eq!(japanese("「API」をつかう。"), "“ˌApˌiˈI” oʦɨkaɯ.");
         // With the dictionary: word spaces, は as "wa" and long vowels.
@@ -1904,7 +1987,7 @@ mod tests {
         assert_eq!(tagged("きょうはOKです。"), "kʲoː βa ˌOkˈA desɨ.");
         assert_eq!(
             tagged("私はiPhone 15を使う。"),
-            "βataɕi βa ˈI fˈOn fˈɪftin o ʦɨkaɯ."
+            "βataɕi βa ˈI fˈOn fˌɪftˈin o ʦɨkaɯ."
         );
     }
 
@@ -2043,7 +2126,7 @@ mod tests {
 
     #[test]
     fn english_inside_mandarin_reads_as_an_american_voice_reads_it() {
-        let g2p = G2P::new(Language::EnglishUS);
+        let g2p = english_g2p(Dialect::American);
         let american = |text: &str| {
             text_to_phonemes(
                 &g2p,
@@ -2097,7 +2180,7 @@ mod tests {
 
     #[test]
     fn english_inside_japanese_reads_as_an_american_voice_reads_it() {
-        let g2p = G2P::new(Language::EnglishUS);
+        let g2p = english_g2p(Dialect::American);
         let american = |text: &str| {
             text_to_phonemes(
                 &g2p,
@@ -2419,7 +2502,7 @@ mod tests {
 
     #[test]
     fn a_long_sentence_is_read_in_one_inference() {
-        let g2p = G2P::new(Language::EnglishGB);
+        let g2p = english_g2p(Dialect::British);
         let ids = |text: &str| {
             text_to_ids(&g2p, Names::Here, None, VoiceLanguage::BritishEnglish, text)
                 .unwrap()
@@ -2693,7 +2776,7 @@ mod tests {
                     VoiceLanguage::BritishEnglish,
                 ))
                 .unwrap();
-            let phonemes = to_kokoro_phonemes(&raw, Dialect::British);
+            let phonemes = tidy_spacing(&raw);
             let words = std::mem::take(&mut *unknown.lock().unwrap());
             println!("{text}\n  {phonemes}\n  not in the lexicon: {words:?}");
             assert_eq!(token_ids(&phonemes).1, 0, "{text}");
@@ -2745,7 +2828,7 @@ mod tests {
         for voice in ["bm_lewis", "af_alloy"] {
             let files = ModelFiles::new(&models, ModelVariant::Int8, voice);
             let language = files.language;
-            let g2p = G2P::new(Dialect::of(language).language());
+            let g2p = english_g2p(Dialect::of(language));
             let mut loaded = open(&files, &stop).unwrap();
             let mut seconds = |text: &str| {
                 let samples = loaded.synthesize(text, 1.0, true).unwrap();

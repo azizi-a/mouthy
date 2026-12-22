@@ -2,6 +2,9 @@
 
 pub mod catalog;
 pub mod download;
+#[cfg(test)]
+mod english_checks;
+mod english_rules;
 mod english_words;
 pub mod espeak;
 pub mod http;
@@ -10,6 +13,7 @@ mod hyphen_line_end_tests;
 mod ja;
 pub mod ja_dictionary;
 pub mod local;
+mod supplement;
 pub mod text;
 #[cfg(test)]
 mod text_fuzz_tests;
