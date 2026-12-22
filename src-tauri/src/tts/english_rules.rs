@@ -89,6 +89,16 @@ const BE: &[&str] = &["am", "is", "are", "was", "were", "be", "been", "being"];
 /// used to it", but not "it is used to this day".
 const PERSONS: &[&str] = &["i", "you", "we", "they", "he", "she"];
 const PERSONS_BE: &[&str] = &["i'm", "you're", "we're", "they're", "he's", "she's"];
+/// After "used to the", words that make it a measure of use, not what one is
+/// used to: "used to the fullest", "used to the point of".
+const DEGREES: &[&str] = &[
+    "fullest", "full", "max", "maximum", "limit", "point", "last", "benefit",
+];
+/// After "used to a", "an", "some" or "its", adjectives of the same: "used to
+/// a large extent".
+const DEGREE_ADJECTIVES: &[&str] = &[
+    "large", "great", "certain", "lesser", "greater", "full", "fullest", "maximum",
+];
 /// Words that open a noun phrase after "used to": "used to the noise", "used to it".
 const NOUN_STARTS: &[&str] = &[
     "the",
@@ -355,7 +365,13 @@ fn sense(
             };
             let gerund = |w: &str| w.len() > 4 && w.ends_with("ing") && !NOT_GERUNDS.contains(&w);
             let object = after.is_some_and(|w| NOUN_STARTS.contains(&w) || gerund(w));
-            (accustomed && next == Some("to") && object).then(|| tagged(lexicon, "used", "VBD"))?
+            let then = word(n + 3);
+            let degree = matches!((after, then), (Some("this"), Some("day")))
+                || (after == Some("the") && then.is_some_and(|w| DEGREES.contains(&w)))
+                || (matches!(after, Some("a" | "an" | "some" | "the" | "its" | "their"))
+                    && then.is_some_and(|w| DEGREE_ADJECTIVES.contains(&w)));
+            (accustomed && next == Some("to") && object && !degree)
+                .then(|| tagged(lexicon, "used", "VBD"))?
         }
         "tear" => {
             let ripped = |k: usize| word(k).is_some_and(|w| RIPS.contains(&w));
@@ -364,7 +380,10 @@ fn sense(
                     || (after.is_some_and(|w| DETERMINERS.contains(&w))
                         && (ripped(n + 3) || ripped(n + 4))));
             let wear = before(2) == Some("wear") && before(1) == Some("and");
-            (rip_in || wear).then(|| tagged(lexicon, "tear", "VERB"))?
+            // "shed a tear in the tent": the teardrop.
+            let shed =
+                (1..=3).any(|back| matches!(before(back), Some("shed" | "sheds" | "shedding")));
+            ((rip_in && !shed) || wear).then(|| tagged(lexicon, "tear", "VERB"))?
         }
         "minute" => {
             let opened = before(1).is_some_and(|w| TINY_OPENERS.contains(&w))
