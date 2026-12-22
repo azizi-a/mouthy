@@ -252,7 +252,13 @@ function App() {
           />
           {/* Scrollable content area */}
           <div className="flex-1 flex flex-col overflow-hidden">
-            <div ref={settingsScrollRef} className="flex-1 overflow-y-auto">
+            <div
+              ref={settingsScrollRef}
+              tabIndex={-1}
+              role="region"
+              aria-label={t(SECTIONS_CONFIG[currentSection].labelKey)}
+              className="flex-1 overflow-y-auto focus:outline-none"
+            >
               <div className="flex flex-col items-center p-4 gap-4">
                 <AccessibilityPermissions />
                 <SecureInputWarning />
@@ -261,6 +267,9 @@ function App() {
                     currentSection === "models"
                       ? undefined
                       : () => setCurrentSection("models")
+                  }
+                  onDismiss={() =>
+                    settingsScrollRef.current?.focus({ preventScroll: true })
                   }
                 />
                 {renderSettingsContent(currentSection, setOnboardingPreview)}
