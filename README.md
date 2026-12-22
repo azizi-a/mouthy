@@ -35,7 +35,7 @@ tccutil reset Accessibility com.azizi.mouthy
 
 ## Usage
 
-Select text in any app and press **⌥⎋** (Option+Escape). Mouthy reads it aloud and shows a small overlay while speaking. Press ⌥⎋ again, or click × on the overlay, to stop. If nothing is selected, or the voice cannot speak, the overlay says so.
+Select text in any app and press **⌥⎋** (Option+Escape). Mouthy reads it aloud and shows a small overlay while speaking. Press ⌥⎋ again, or click × on the overlay, to stop. If nothing is selected, or the voice cannot speak, the overlay says so. Settings → General → Overlay can show Read-along instead: a larger panel with the piece of text being spoken, a sentence or part of a long one, as Mouthy cleaned it (it does not follow word by word), and which piece of how many it is.
 
 Press **⌥⇧⎋** (Option+Shift+Escape) to read the clipboard instead: the text you last copied, with nothing copied from the selection. Either hotkey stops speech. Clipboard text that a password manager marked as secret is not read.
 
