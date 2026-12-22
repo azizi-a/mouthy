@@ -411,6 +411,7 @@
   },
   "overlay": {
     "speaking": "Speaking…",
+    "progress": "{{index}} / {{total}}",
     "nothingSelected": "Nothing selected",
     "nothingToSpeak": "Nothing to speak",
     "clipboardEmpty": "Clipboard is empty",

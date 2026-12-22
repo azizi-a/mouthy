@@ -118,3 +118,75 @@
   color: var(--color-text);
   background: var(--color-line);
 }
+
+/* Read-along: a panel filling its 400×120 window, so no transparent margin
+   takes clicks meant for the app below. */
+.ov-panel {
+  box-sizing: border-box;
+  width: 100vw;
+  height: 100vh;
+  padding: 11px 13px 7px 14px;
+  display: flex;
+  flex-direction: column;
+  border-radius: 16px;
+  background: color-mix(in srgb, var(--color-background) 98%, transparent);
+  border: 1px solid var(--color-line);
+  overflow: hidden;
+}
+.ov-head {
+  flex: none;
+  height: 22px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.ov-fill {
+  flex: 1 1 auto;
+}
+.ov-count {
+  font-size: 11px;
+  line-height: 15px;
+  color: var(--color-ink-2);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.ov-read,
+.ov-why {
+  margin: 6px 0 0;
+  font-size: 13px;
+  line-height: 18px;
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 4;
+  line-clamp: 4;
+  max-height: 72px;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+}
+.ov-read.waiting {
+  color: var(--color-ink-2);
+}
+.ov-panel.failed .ov-icon {
+  flex: none;
+  color: var(--color-error);
+}
+.ov-title {
+  font-weight: 600;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.ov-why {
+  margin-top: 3px;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
+  max-height: 36px;
+}
+.ov-foot {
+  margin-top: auto;
+  display: flex;
+  gap: 8px;
+}
+.ov-foot:empty {
+  display: none;
+}

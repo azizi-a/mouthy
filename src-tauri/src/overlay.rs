@@ -4,7 +4,7 @@ use crate::settings::{OverlayPosition, OverlayStyle};
 use crate::tray;
 use serde::{Deserialize, Serialize};
 use specta::Type;
-use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Mutex, MutexGuard, PoisonError};
 use std::time::Duration;
 use tauri::{AppHandle, Emitter, Manager, PhysicalPosition, PhysicalSize};
@@ -25,9 +25,6 @@ use tauri_nspanel::{tauri_panel, CollectionBehavior, PanelBuilder, PanelLevel, S
 use crate::utils;
 
 #[cfg(target_os = "linux")]
-use std::sync::atomic::AtomicBool;
-
-#[cfg(target_os = "linux")]
 use gtk_layer_shell::{Edge, KeyboardMode, Layer, LayerShell};
 
 #[cfg(target_os = "macos")]
@@ -43,14 +40,59 @@ tauri_panel! {
 const OVERLAY_LABEL: &str = "overlay";
 const OVERLAY_TITLE: &str = "Mouthy Overlay";
 
-// Native overlay window size (logical points), shared by every view. It must
-// fit the largest card in SpeakingOverlay.css: the error card's two-line
+// Native overlay window sizes (logical points), chosen at each show and never
+// changed while shown. The pill must fit every card in SpeakingOverlay.css
+// but the read-along panel's: the largest is the error card's two-line
 // message, Open Settings button and close button.
 //
 // On Windows the size is additionally multiplied by the accessibility text
 // scale (see windows_text_scale_factor), which WebView2 applies as a zoom.
 const OVERLAY_WIDTH: f64 = 360.0;
 const OVERLAY_HEIGHT: f64 = 60.0;
+/// The read-along panel: a header row and four lines of text.
+const PANEL_WIDTH: f64 = 400.0;
+const PANEL_HEIGHT: f64 = 120.0;
+
+/// Whether `view` shows in the read-along panel rather than the pill: speech
+/// and failures do; quick notices keep the pill in every style.
+fn uses_panel(style: OverlayStyle, view: &OverlayView) -> bool {
+    style == OverlayStyle::ReadAlong
+        && matches!(
+            view,
+            OverlayView::Speaking | OverlayView::Error { .. } | OverlayView::ModelMissing
+        )
+}
+
+fn window_size(panel: bool) -> (f64, f64) {
+    if panel {
+        (PANEL_WIDTH, PANEL_HEIGHT)
+    } else {
+        (OVERLAY_WIDTH, OVERLAY_HEIGHT)
+    }
+}
+
+/// Whether the window was last sized for the panel. Set on the main thread,
+/// with shows.
+static PANEL_SHOWN: AtomicBool = AtomicBool::new(false);
+
+/// The `show-overlay` payload.
+#[derive(Clone, Debug, Serialize, Type)]
+pub struct ShownOverlay {
+    pub view: OverlayView,
+    /// In the read-along panel, which the window is sized for.
+    pub panel: bool,
+}
+
+/// Sends the read-along panel the piece being spoken: to the overlay window
+/// only, and only while it is sized for the panel.
+pub fn show_progress(app: &AppHandle, progress: &crate::actions::SpeechProgress) {
+    if !PANEL_SHOWN.load(Ordering::SeqCst) {
+        return;
+    }
+    if let Err(e) = app.emit_to(OVERLAY_LABEL, "speech-progress", progress) {
+        log::warn!("Failed to send the overlay the piece being spoken: {e}");
+    }
+}
 
 #[cfg(target_os = "macos")]
 const OVERLAY_TOP_OFFSET: f64 = 46.0;
@@ -770,16 +812,25 @@ fn show(app_handle: &AppHandle, view: OverlayView, keep: Option<Keep>) {
     // geometry path uniform (a no-op cost on Windows, and it also keeps macOS's
     // NSScreen access main-thread-correct). run_on_main_thread runs the closure
     // inline when already on the main thread, so this never deadlocks.
+    let panel = uses_panel(style, &view);
     let handle = app_handle.clone();
-    let _ = app_handle.run_on_main_thread(move || show_overlay_state_on_main(&handle, view));
+    let _ = app_handle.run_on_main_thread(move || show_overlay_state_on_main(&handle, view, panel));
 }
 
-fn show_overlay_state_on_main(app_handle: &AppHandle, view: OverlayView) {
-    let (width, height) = (OVERLAY_WIDTH, OVERLAY_HEIGHT);
+fn show_overlay_state_on_main(app_handle: &AppHandle, view: OverlayView, panel: bool) {
+    let (width, height) = window_size(panel);
     if let Some(overlay_window) = app_handle.get_webview_window(OVERLAY_LABEL) {
         // Invalidate any delayed hide still in flight from a previous session
         // (see `hide_overlay`).
         let shown_at = OVERLAY_SHOW_GENERATION.fetch_add(1, Ordering::SeqCst) + 1;
+
+        // Showing at the other size: hidden first, so what it showed never
+        // appears at the new size, and a layer surface takes the size before
+        // it maps again.
+        let resized = PANEL_SHOWN.swap(panel, Ordering::SeqCst) != panel;
+        if resized && overlay_window.is_visible().unwrap_or(false) {
+            let _ = overlay_window.hide();
+        }
 
         #[cfg(target_os = "linux")]
         let shown_with_layer_shell = if LAYER_SHELL_ACTIVE.load(Ordering::SeqCst) {
@@ -853,7 +904,13 @@ fn show_overlay_state_on_main(app_handle: &AppHandle, view: OverlayView) {
             );
         }
 
-        let _ = overlay_window.emit("show-overlay", &view);
+        let _ = overlay_window.emit(
+            "show-overlay",
+            ShownOverlay {
+                view: view.clone(),
+                panel,
+            },
+        );
         *shown_failure() = view.is_failure().then(|| view.clone());
 
         if let Some(delay) = view.auto_hide() {
@@ -882,18 +939,15 @@ fn update_overlay_position_on_main(app_handle: &AppHandle) {
             return;
         }
 
+        let (width, height) = window_size(PANEL_SHOWN.load(Ordering::SeqCst));
         #[cfg(target_os = "windows")]
-        if let Err(error) =
-            place_windows_overlay(app_handle, &overlay_window, OVERLAY_WIDTH, OVERLAY_HEIGHT)
-        {
+        if let Err(error) = place_windows_overlay(app_handle, &overlay_window, width, height) {
             log::error!("Failed to update overlay position: {error}");
         }
 
         #[cfg(not(target_os = "windows"))]
         {
-            if let Some((x, y)) =
-                calculate_overlay_position(app_handle, OVERLAY_WIDTH, OVERLAY_HEIGHT)
-            {
+            if let Some((x, y)) = calculate_overlay_position(app_handle, width, height) {
                 let _ = overlay_window
                     .set_position(tauri::Position::Logical(tauri::LogicalPosition { x, y }));
             }
@@ -998,6 +1052,44 @@ fn first_overlay_style(layer_shell: bool) -> OverlayStyle {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn read_along_shows_speech_and_failures_in_the_panel_and_quick_notices_in_the_pill() {
+        let panel = [
+            OverlayView::Speaking,
+            OverlayView::Error {
+                message: "boom".into(),
+            },
+            OverlayView::ModelMissing,
+        ];
+        let pill = [
+            OverlayView::NothingSelected,
+            OverlayView::NothingToSpeak,
+            OverlayView::ClipboardEmpty,
+            OverlayView::ClipboardSecret,
+        ];
+        for view in &panel {
+            assert!(uses_panel(OverlayStyle::ReadAlong, view), "{view:?}");
+            assert!(!uses_panel(OverlayStyle::Minimal, view), "{view:?}");
+        }
+        for view in &pill {
+            assert!(!uses_panel(OverlayStyle::ReadAlong, view), "{view:?}");
+        }
+        assert_eq!(window_size(true), (400.0, 120.0));
+        assert_eq!(window_size(false), (360.0, 60.0));
+    }
+
+    #[test]
+    fn the_show_payload_says_where_the_view_goes() {
+        assert_eq!(
+            serde_json::to_value(ShownOverlay {
+                view: OverlayView::Speaking,
+                panel: true
+            })
+            .unwrap(),
+            serde_json::json!({ "view": { "kind": "speaking" }, "panel": true })
+        );
+    }
 
     #[test]
     fn a_new_linux_store_shows_the_overlay_only_with_the_layer_shell() {

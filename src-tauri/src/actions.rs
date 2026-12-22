@@ -1,7 +1,7 @@
 use crate::audio_out;
 use crate::clipboard::{self, ClipboardText};
 use crate::overlay::{self, OverlayView};
-use crate::settings::{self, AppSettings, ReadingLanguage, TtsBackend};
+use crate::settings::{self, AppSettings, OverlayStyle, ReadingLanguage, TtsBackend};
 use crate::tray::{self, TrayIconState};
 use crate::tts;
 use crate::tts::catalog::VoiceLanguage;
@@ -10,13 +10,14 @@ use once_cell::sync::Lazy;
 use rodio::buffer::SamplesBuffer;
 use rodio::Player;
 use serde::Serialize;
+use specta::Type;
 use std::collections::HashMap;
 use std::fs::File;
 use std::io::Read;
 use std::num::NonZero;
 use std::panic::{self, AssertUnwindSafe};
 use std::path::{Path, PathBuf};
-use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, AtomicUsize, Ordering};
 use std::sync::mpsc::{self, Receiver, RecvTimeoutError, Sender, SyncSender};
 use std::sync::{Arc, Mutex, MutexGuard, OnceLock, PoisonError};
 use std::thread;
@@ -91,7 +92,9 @@ fn preview_sentence(backend: &tts::Backend) -> &'static str {
     })
 }
 
-type Chunk = Result<Vec<i16>, String>;
+/// A sentence's place among the session's and its audio, or why synthesis
+/// failed.
+type Chunk = Result<(usize, Vec<i16>), String>;
 
 /// One speak session. Its stop flag is also its identity.
 struct Session {
@@ -106,6 +109,9 @@ struct Session {
     /// Reads in another voice or language than the settings give, so theirs is
     /// loaded again when it ends and the next hotkey does not wait for it.
     other_reading: bool,
+    /// Each sentence's text, for the read-along overlay only; empty otherwise.
+    /// It is the user's text, so it goes with the session.
+    texts: Vec<String>,
 }
 
 impl Session {
@@ -116,6 +122,7 @@ impl Session {
             copied_while_held_at,
             input,
             other_reading: false,
+            texts: Vec::new(),
         }
     }
 
@@ -128,6 +135,7 @@ impl Session {
             copied_while_held_at: None,
             input,
             other_reading,
+            texts: Vec::new(),
         }
     }
 
@@ -833,8 +841,15 @@ fn start_session_on_main(
     state: &TtsState,
     settings: AppSettings,
     speech: Speech,
-    session: Session,
+    mut session: Session,
 ) -> Result<(), String> {
+    if settings.overlay_style == OverlayStyle::ReadAlong {
+        session.texts = speech
+            .sentences
+            .iter()
+            .map(|chunk| chunk.text.clone())
+            .collect();
+    }
     if let Err(e) = start_speech(app, settings, speech, &session.stop) {
         error!("Failed to start speech threads: {e}");
         session.stop.store(true, Ordering::SeqCst);
@@ -946,6 +961,51 @@ fn speaking_on_main(app: &AppHandle, stop: &Arc<AtomicBool>) {
         }
         emit_speech_state(app, SessionPhase::Speaking, input, None);
     }
+}
+
+/// The session that owns `stop` has reached sentence `at`: its first audio,
+/// then each sentence for the read-along overlay. Nothing once it has ended.
+fn playing_on_main(app: &AppHandle, stop: &Arc<AtomicBool>, at: Playing, skipped: usize) {
+    if at.ordinal == 1 {
+        speaking_on_main(app, stop);
+    }
+    let Some(state) = app.try_state::<TtsState>() else {
+        return;
+    };
+    let progress = current_progress(&state.lock(), stop, at, skipped);
+    if let Some(progress) = progress {
+        overlay::show_progress(app, &progress);
+    }
+}
+
+/// The `speech-progress` payload: the piece of text being spoken, for the
+/// read-along overlay.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Type)]
+pub struct SpeechProgress {
+    /// Its place among the pieces with audio, from 1.
+    pub index: usize,
+    /// How many pieces have audio, as far as synthesis has got.
+    pub total: usize,
+    pub text: String,
+}
+
+/// What the read-along overlay shows for sentence `at`, if the session that
+/// owns `stop` is still current and keeps its text. `skipped` sentences had
+/// no audio, so they count in neither the place nor the total.
+fn current_progress(
+    current: &Option<Session>,
+    stop: &Arc<AtomicBool>,
+    at: Playing,
+    skipped: usize,
+) -> Option<SpeechProgress> {
+    let session = current
+        .as_ref()
+        .filter(|session| Arc::ptr_eq(&session.stop, stop))?;
+    Some(SpeechProgress {
+        index: at.ordinal,
+        total: session.texts.len().saturating_sub(skipped).max(at.ordinal),
+        text: session.texts.get(at.index)?.clone(),
+    })
 }
 
 /// What the current session reads, if it is the one that owns `stop`, now
@@ -1211,14 +1271,16 @@ fn start_speech(
     let speed = settings.tts_speed.clamp(0.5, 2.0);
     let volume = settings.tts_volume.clamp(0.0, 1.0);
     let (tx, rx) = mpsc::sync_channel::<Chunk>(READ_AHEAD);
+    let skipped = Arc::new(AtomicUsize::new(0));
     {
         let app = app.clone();
         let stop = stop.clone();
+        let skipped = skipped.clone();
         let device = settings.selected_output_device;
         let captured_at = speech.captured_at;
         thread::Builder::new()
             .name("tts-playback".into())
-            .spawn(move || play(app, stop, rx, device, volume, captured_at))?;
+            .spawn(move || play(app, stop, rx, skipped, device, volume, captured_at))?;
     }
     let stop = stop.clone();
     let Speech {
@@ -1226,17 +1288,19 @@ fn start_speech(
     } = speech;
     thread::Builder::new()
         .name("tts-synth".into())
-        .spawn(move || synthesize(sentences, backend, speed, stop, tx))?;
+        .spawn(move || synthesize(sentences, backend, speed, stop, tx, skipped))?;
     Ok(())
 }
 
-/// Synth thread: one sentence at a time, handed to playback in order.
+/// Synth thread: one sentence at a time, handed to playback in order and
+/// counting those with no audio in `skipped`.
 fn synthesize(
     sentences: Vec<tts::text::Chunk>,
     backend: tts::Backend,
     speed: f32,
     stop: Arc<AtomicBool>,
     tx: SyncSender<Chunk>,
+    skipped: Arc<AtomicUsize>,
 ) {
     let _report_panic = ReportPanic(&tx);
     let mut synth = match backend.open(&stop) {
@@ -1247,7 +1311,7 @@ fn synthesize(
             return;
         }
     };
-    for sentence in &sentences {
+    for (index, sentence) in sentences.iter().enumerate() {
         if stop.load(Ordering::SeqCst) {
             break;
         }
@@ -1281,6 +1345,7 @@ fn synthesize(
         };
         if unspeakable {
             debug!("Skipping a sentence with no speakable text ({chars} chars)");
+            skipped.fetch_add(1, Ordering::SeqCst);
             continue;
         }
         if chunk.is_ok() {
@@ -1291,7 +1356,7 @@ fn synthesize(
         }
         let failed = chunk.is_err();
         // A send error means playback has ended.
-        if tx.send(chunk).is_err() || failed {
+        if tx.send(chunk.map(|samples| (index, samples))).is_err() || failed {
             break;
         }
     }
@@ -1353,6 +1418,7 @@ fn play(
     app: AppHandle,
     stop: Arc<AtomicBool>,
     rx: Receiver<Chunk>,
+    skipped: Arc<AtomicUsize>,
     device: Option<String>,
     volume: f32,
     captured_at: Instant,
@@ -1374,62 +1440,109 @@ fn play(
     let player = Player::connect_new(sink.mixer());
     player.set_volume(volume);
     // Posted like the session's end, so it is reported only while current.
-    let first_audio = || {
+    let playing = |at: Playing| {
         let stop = stop.clone();
         let handle = app.clone();
-        if let Err(e) = app.run_on_main_thread(move || speaking_on_main(&handle, &stop)) {
-            warn!("Failed to report the first audio: {e}");
+        let skipped = skipped.load(Ordering::SeqCst);
+        if let Err(e) = app.run_on_main_thread(move || playing_on_main(&handle, &stop, at, skipped))
+        {
+            warn!("Failed to report the sentence playing: {e}");
         }
     };
-    guard.end = play_chunks(&player, &rx, &stop, captured_at, first_audio);
+    guard.end = play_chunks(&player, &rx, &stop, captured_at, playing);
+}
+
+/// The sentence the player has reached.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+struct Playing {
+    /// Its place among the session's sentences.
+    index: usize,
+    /// Its place among those with audio, from 1.
+    ordinal: usize,
+}
+
+/// The sentences queued on the player, to tell which one it is on.
+#[derive(Default)]
+struct Queued {
+    indices: Vec<usize>,
+    /// The ordinal last reported.
+    reported: usize,
+}
+
+impl Queued {
+    /// The sentence now playing, the first time the player is found on it,
+    /// given how many queued sentences the player still holds: it counts one
+    /// out once it pulls the first sample after it.
+    fn reached(&mut self, held: usize) -> Option<Playing> {
+        let finished = self.indices.len().saturating_sub(held);
+        let index = *self.indices.get(finished)?;
+        let ordinal = finished + 1;
+        (ordinal > self.reported).then(|| {
+            self.reported = ordinal;
+            Playing { index, ordinal }
+        })
+    }
 }
 
 /// Plays chunks from `rx` until they run out, synthesis fails or `stop` is
-/// set, calling `first_audio` once the first chunk is queued. Returns a
-/// synthesis failure once the audio queued before it has played.
+/// set, calling `playing` as the player reaches each sentence, also while it
+/// plays out what is queued (one it passes between two looks is not
+/// reported). Returns a synthesis failure once the audio queued before it
+/// has played.
 fn play_chunks(
     player: &Player,
     rx: &Receiver<Chunk>,
     stop: &AtomicBool,
     captured_at: Instant,
-    first_audio: impl FnOnce(),
+    mut playing: impl FnMut(Playing),
 ) -> PlaybackEnd {
-    let mut first_audio = Some(first_audio);
+    let mut queued = Queued::default();
+    let mut look = |queued: &mut Queued| {
+        if stop.load(Ordering::SeqCst) {
+            return;
+        }
+        if let Some(at) = queued.reached(player.len()) {
+            if at.ordinal == 1 {
+                info!(
+                    "First audio {} ms after the capture",
+                    captured_at.elapsed().as_millis()
+                );
+            }
+            playing(at);
+        }
+    };
     loop {
         if stop.load(Ordering::SeqCst) {
             player.stop();
             return PlaybackEnd::Done;
         }
+        look(&mut queued);
         // `append` never blocks, so this is what bounds the read-ahead.
         if player.len() >= READ_AHEAD {
             thread::sleep(PLAYBACK_POLL);
             continue;
         }
         match rx.recv_timeout(PLAYBACK_POLL) {
-            Ok(Ok(samples)) => {
+            Ok(Ok((index, samples))) => {
                 // Appending after `stop` restarts a stopped player.
                 if stop.load(Ordering::SeqCst) {
                     player.stop();
                     return PlaybackEnd::Done;
                 }
                 player.append(SamplesBuffer::new(MONO, SAMPLE_RATE, pcm_to_f32(&samples)));
-                if let Some(first_audio) = first_audio.take() {
-                    info!(
-                        "First audio {} ms after the capture",
-                        captured_at.elapsed().as_millis()
-                    );
-                    first_audio();
-                }
+                queued.indices.push(index);
+                look(&mut queued);
             }
             Ok(Err(message)) => {
                 error!("Speech synthesis failed: {message}");
-                play_out(player, stop);
+                play_out(player, stop, || look(&mut queued));
                 return PlaybackEnd::Failed(message);
             }
             Err(RecvTimeoutError::Timeout) => {}
             Err(RecvTimeoutError::Disconnected) => {
-                play_out(player, stop);
-                return if first_audio.is_none() {
+                let spoke = !queued.indices.is_empty();
+                play_out(player, stop, || look(&mut queued));
+                return if spoke {
                     PlaybackEnd::Done
                 } else {
                     PlaybackEnd::NothingSpoken
@@ -1439,9 +1552,11 @@ fn play_chunks(
     }
 }
 
-/// Waits for the queued audio to finish, or for `stop`.
-fn play_out(player: &Player, stop: &AtomicBool) {
+/// Waits for the queued audio to finish, or for `stop`, calling `each_poll`
+/// as it waits.
+fn play_out(player: &Player, stop: &AtomicBool, mut each_poll: impl FnMut()) {
     while !player.empty() && !stop.load(Ordering::SeqCst) {
+        each_poll();
         thread::sleep(PLAYBACK_POLL);
     }
     player.stop();
@@ -2792,8 +2907,8 @@ mod tests {
     fn first_audio_is_reported_once_when_the_first_chunk_is_queued() {
         let (player, _output) = Player::new();
         let (tx, rx) = mpsc::sync_channel::<Chunk>(READ_AHEAD);
-        tx.send(Ok(vec![0; 480])).unwrap();
-        tx.send(Ok(vec![0; 480])).unwrap();
+        tx.send(Ok((0, vec![0; 480]))).unwrap();
+        tx.send(Ok((0, vec![0; 480]))).unwrap();
         let stop = AtomicBool::new(false);
         let reports = std::sync::atomic::AtomicUsize::new(0);
 
@@ -2801,7 +2916,7 @@ mod tests {
         thread::scope(|scope| {
             let _release = StopOnDrop(stop_ref);
             let playback = scope.spawn(move || {
-                play_chunks(player_ref, &rx, stop_ref, Instant::now(), || {
+                play_chunks(player_ref, &rx, stop_ref, Instant::now(), |_| {
                     reports_ref.fetch_add(1, Ordering::SeqCst);
                 })
             });
@@ -2821,7 +2936,7 @@ mod tests {
             &rx,
             &AtomicBool::new(false),
             Instant::now(),
-            || reported = true,
+            |_| reported = true,
         );
         assert!(!reported, "nothing was queued, so nothing is reported");
     }
@@ -2846,7 +2961,7 @@ mod tests {
     }
 
     #[test]
-    fn the_player_counts_a_sentence_out_as_its_last_sample_is_pulled() {
+    fn the_player_counts_a_sentence_out_once_it_pulls_past_its_end() {
         let (player, mut output) = Player::new();
         for _ in 0..2 {
             player.append(SamplesBuffer::new(MONO, SAMPLE_RATE, vec![0.25; 480]));
@@ -2866,18 +2981,138 @@ mod tests {
         assert_eq!(ends, [481, 961]);
     }
 
+    /// Plays `chunks` on a device-less player, pulling one sentence of 480
+    /// samples at a time with a pause for playback to look, and stopping once
+    /// sentence `stop_after` plays, if given. Returns what was reported.
+    fn reached(chunks: Vec<Chunk>, stop_after: Option<usize>) -> Vec<Playing> {
+        let (player, mut output) = Player::new();
+        let (tx, rx) = mpsc::sync_channel::<Chunk>(chunks.len());
+        for chunk in chunks {
+            tx.send(chunk).unwrap();
+        }
+        drop(tx);
+        let stop = AtomicBool::new(false);
+        let reports = Mutex::new(Vec::new());
+        let (player_ref, stop_ref, reports_ref) = (&player, &stop, &reports);
+        thread::scope(|scope| {
+            let _release = StopOnDrop(stop_ref);
+            let playback = scope.spawn(move || {
+                play_chunks(player_ref, &rx, stop_ref, Instant::now(), |at| {
+                    reports_ref.lock().unwrap().push(at)
+                })
+            });
+            for sentence in 0.. {
+                thread::sleep(PLAYBACK_POLL * 3);
+                if playback.is_finished() || sentence > 10 {
+                    break;
+                }
+                if stop_after == Some(sentence) {
+                    stop.store(true, Ordering::SeqCst);
+                }
+                // One sample past each sentence: the player counts one out
+                // with the first sample after it.
+                let past = if sentence == 0 { 481 } else { 480 };
+                output.by_ref().take(past).for_each(drop);
+            }
+            stop.store(true, Ordering::SeqCst);
+            assert_eq!(playback.join().unwrap(), PlaybackEnd::Done);
+        });
+        reports.into_inner().unwrap()
+    }
+
+    fn playing(index: usize, ordinal: usize) -> Playing {
+        Playing { index, ordinal }
+    }
+
+    #[test]
+    fn sentences_are_reported_in_order_as_the_player_reaches_them() {
+        // Sentence 1 had no audio, so synthesis never sent it.
+        let chunks = [0, 2, 3, 4].map(|index| Ok((index, vec![0; 480]))).to_vec();
+        assert_eq!(
+            reached(chunks, None),
+            [playing(0, 1), playing(2, 2), playing(3, 3), playing(4, 4)],
+            "in order, the last ones while playing out what was queued"
+        );
+    }
+
+    #[test]
+    fn nothing_is_reported_after_a_stop() {
+        let chunks = [0, 1, 2, 3].map(|index| Ok((index, vec![0; 480]))).to_vec();
+        assert_eq!(reached(chunks, Some(1)), [playing(0, 1), playing(1, 2)]);
+    }
+
+    #[test]
+    fn a_sentence_passed_between_two_looks_is_not_reported() {
+        let mut queued = Queued::default();
+        queued.indices.extend([0, 1, 2]);
+        assert_eq!(queued.reached(3), Some(playing(0, 1)));
+        assert_eq!(queued.reached(3), None, "still on it");
+        // The player counted out two at once.
+        assert_eq!(queued.reached(1), Some(playing(2, 3)));
+        assert_eq!(queued.reached(2), None, "never backwards");
+        assert_eq!(queued.reached(0), None, "nothing left");
+    }
+
+    #[test]
+    fn only_the_current_read_along_session_shows_its_text() {
+        let stop = Arc::new(AtomicBool::new(false));
+        let mut session = Session::new(stop.clone(), None, Input::Selection);
+        session.texts = ["One.", "Two.", "Three.", "Four."]
+            .map(String::from)
+            .to_vec();
+        let current = Some(session);
+        assert_eq!(
+            current_progress(&current, &stop, playing(0, 1), 0),
+            Some(SpeechProgress {
+                index: 1,
+                total: 4,
+                text: "One.".into()
+            })
+        );
+        // Sentence 2 had no audio: the place and the total leave it out.
+        assert_eq!(
+            current_progress(&current, &stop, playing(3, 3), 1),
+            Some(SpeechProgress {
+                index: 3,
+                total: 3,
+                text: "Four.".into()
+            })
+        );
+        // A late report from a session replaced or stopped since.
+        let replaced = Arc::new(AtomicBool::new(false));
+        assert_eq!(
+            current_progress(&current, &replaced, playing(0, 1), 0),
+            None
+        );
+        assert_eq!(current_progress(&None, &stop, playing(0, 1), 0), None);
+        // Without read-along the session keeps no text.
+        let plain = Some(Session::new(stop.clone(), None, Input::Selection));
+        assert_eq!(current_progress(&plain, &stop, playing(0, 1), 0), None);
+    }
+
+    #[test]
+    fn the_counter_never_passes_its_total() {
+        let stop = Arc::new(AtomicBool::new(false));
+        let mut session = Session::new(stop.clone(), None, Input::Selection);
+        session.texts = ["One.", "Two."].map(String::from).to_vec();
+        let current = Some(session);
+        // More skipped than synthesis could know of when the place was taken.
+        let progress = current_progress(&current, &stop, playing(1, 2), 2).unwrap();
+        assert_eq!((progress.index, progress.total), (2, 2));
+    }
+
     #[test]
     fn synthesis_error_waits_for_queued_audio_to_play() {
         let (player, mut output) = Player::new();
         let (tx, rx) = mpsc::sync_channel::<Chunk>(READ_AHEAD);
-        tx.send(Ok(vec![0; 480])).unwrap();
+        tx.send(Ok((0, vec![0; 480]))).unwrap();
         tx.send(Err("server error".into())).unwrap();
         let stop = AtomicBool::new(false);
 
         let (player_ref, stop_ref) = (&player, &stop);
         thread::scope(|scope| {
             let playback =
-                scope.spawn(move || play_chunks(player_ref, &rx, stop_ref, Instant::now(), || {}));
+                scope.spawn(move || play_chunks(player_ref, &rx, stop_ref, Instant::now(), |_| {}));
             // Nothing is consuming the audio yet, so the error must wait.
             thread::sleep(PLAYBACK_POLL * 10);
             assert!(!playback.is_finished());
@@ -2897,14 +3132,14 @@ mod tests {
     fn stop_ends_the_wait_for_queued_audio() {
         let (player, _output) = Player::new();
         let (tx, rx) = mpsc::sync_channel::<Chunk>(READ_AHEAD);
-        tx.send(Ok(vec![0; 480])).unwrap();
+        tx.send(Ok((0, vec![0; 480]))).unwrap();
         tx.send(Err("server error".into())).unwrap();
         let stop = AtomicBool::new(false);
 
         let (player_ref, stop_ref) = (&player, &stop);
         thread::scope(|scope| {
             let playback =
-                scope.spawn(move || play_chunks(player_ref, &rx, stop_ref, Instant::now(), || {}));
+                scope.spawn(move || play_chunks(player_ref, &rx, stop_ref, Instant::now(), |_| {}));
             thread::sleep(PLAYBACK_POLL * 10);
             assert!(!playback.is_finished());
 
@@ -2953,7 +3188,7 @@ mod tests {
     fn finished_synthesis_is_not_an_error_and_plays_out_first() {
         let (player, mut output) = Player::new();
         let (tx, rx) = mpsc::sync_channel::<Chunk>(READ_AHEAD);
-        tx.send(Ok(vec![0; 480])).unwrap();
+        tx.send(Ok((0, vec![0; 480]))).unwrap();
         drop(tx);
         let stop = AtomicBool::new(false);
 
@@ -2961,7 +3196,7 @@ mod tests {
         thread::scope(|scope| {
             let _release = StopOnDrop(stop_ref);
             let playback =
-                scope.spawn(move || play_chunks(player_ref, &rx, stop_ref, Instant::now(), || {}));
+                scope.spawn(move || play_chunks(player_ref, &rx, stop_ref, Instant::now(), |_| {}));
             thread::sleep(PLAYBACK_POLL * 10);
             assert!(
                 !playback.is_finished(),
@@ -2977,7 +3212,7 @@ mod tests {
     fn stop_mid_drain_returns_within_a_few_poll_ticks() {
         let (player, mut output) = Player::new();
         let (tx, rx) = mpsc::sync_channel::<Chunk>(READ_AHEAD);
-        tx.send(Ok(vec![0; 480])).unwrap();
+        tx.send(Ok((0, vec![0; 480]))).unwrap();
         tx.send(Err("server error".into())).unwrap();
         let stop = AtomicBool::new(false);
 
@@ -2985,7 +3220,7 @@ mod tests {
         thread::scope(|scope| {
             let _release = StopOnDrop(stop_ref);
             let playback =
-                scope.spawn(move || play_chunks(player_ref, &rx, stop_ref, Instant::now(), || {}));
+                scope.spawn(move || play_chunks(player_ref, &rx, stop_ref, Instant::now(), |_| {}));
             thread::sleep(PLAYBACK_POLL * 10);
             assert!(!playback.is_finished());
 
@@ -3007,11 +3242,11 @@ mod tests {
     fn stop_before_a_chunk_arrives_never_queues_it() {
         let (player, _output) = Player::new();
         let (tx, rx) = mpsc::sync_channel::<Chunk>(READ_AHEAD);
-        tx.send(Ok(vec![0; 480])).unwrap();
+        tx.send(Ok((0, vec![0; 480]))).unwrap();
         let stop = AtomicBool::new(true);
 
         assert_eq!(
-            play_chunks(&player, &rx, &stop, Instant::now(), || {}),
+            play_chunks(&player, &rx, &stop, Instant::now(), |_| {}),
             PlaybackEnd::Done
         );
         assert!(
@@ -3030,10 +3265,10 @@ mod tests {
         thread::scope(|scope| {
             let _release = StopOnDrop(stop_ref);
             let playback =
-                scope.spawn(move || play_chunks(player_ref, &rx, stop_ref, Instant::now(), || {}));
+                scope.spawn(move || play_chunks(player_ref, &rx, stop_ref, Instant::now(), |_| {}));
             // Player takes READ_AHEAD, the channel holds READ_AHEAD more.
             for _ in 0..READ_AHEAD * 2 {
-                tx.send(Ok(vec![0; 480])).unwrap();
+                tx.send(Ok((0, vec![0; 480]))).unwrap();
             }
             thread::sleep(PLAYBACK_POLL * 10);
             assert_eq!(
@@ -3043,7 +3278,7 @@ mod tests {
             );
             assert!(
                 matches!(
-                    tx.try_send(Ok(vec![0; 480])),
+                    tx.try_send(Ok((0, vec![0; 480]))),
                     Err(mpsc::TrySendError::Full(_))
                 ),
                 "the unread chunks must stay in the channel so synthesis blocks"
@@ -3062,13 +3297,13 @@ mod tests {
 
         let stop = AtomicBool::new(false);
         assert_eq!(
-            play_chunks(&player, &rx, &stop, Instant::now(), || {}),
+            play_chunks(&player, &rx, &stop, Instant::now(), |_| {}),
             PlaybackEnd::NothingSpoken
         );
         // A stopped session ends quietly even when nothing played.
         stop.store(true, Ordering::SeqCst);
         assert_eq!(
-            play_chunks(&player, &rx, &stop, Instant::now(), || {}),
+            play_chunks(&player, &rx, &stop, Instant::now(), |_| {}),
             PlaybackEnd::Done
         );
     }

@@ -678,6 +678,27 @@ export type ShortcutHelp = {
  */
 command: string }
 /**
+ * The `show-overlay` payload.
+ */
+export type ShownOverlay = { view: OverlayView; 
+/**
+ * In the read-along panel, which the window is sized for.
+ */
+panel: boolean }
+/**
+ * The `speech-progress` payload: the piece of text being spoken, for the
+ * read-along overlay.
+ */
+export type SpeechProgress = { 
+/**
+ * Its place among the pieces with audio, from 1.
+ */
+index: number; 
+/**
+ * How many pieces have audio, as far as synthesis has got.
+ */
+total: number; text: string }
+/**
  * UI appearance mode. `System` follows the OS `prefers-color-scheme`; `Light`
  * and `Dark` force one of the two palettes the app ships.
  */
