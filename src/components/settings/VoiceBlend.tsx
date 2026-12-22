@@ -94,7 +94,7 @@ export const VoiceBlend: React.FC<VoiceBlendProps> = ({
     >
       <div className="flex flex-col gap-2">
         <div className="flex items-center gap-2">
-          <span className="text-xs text-mid-gray shrink-0">
+          <span className="text-xs text-ink-2 shrink-0">
             {t("settings.speech.voice.blend.with", { voice: first })}
           </span>
           <Dropdown
@@ -157,7 +157,7 @@ export const VoiceBlend: React.FC<VoiceBlendProps> = ({
           </div>
         )}
         {second && first[0] !== second[0] && (
-          <p className="text-xs text-mid-gray">
+          <p className="text-xs text-ink-2">
             {t("settings.speech.voice.blend.language")}
           </p>
         )}

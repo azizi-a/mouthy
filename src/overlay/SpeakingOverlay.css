@@ -30,7 +30,7 @@
   gap: 8px;
   border-radius: 20px;
   background: color-mix(in srgb, var(--color-background) 98%, transparent);
-  border: 1px solid color-mix(in srgb, var(--color-mid-gray) 25%, transparent);
+  border: 1px solid var(--color-line);
 }
 .ov-card.error,
 .ov-card.model-missing {
@@ -111,10 +111,10 @@
   align-items: center;
   justify-content: center;
   border-radius: 50%;
-  color: color-mix(in srgb, var(--color-text) 65%, transparent);
-  background: color-mix(in srgb, var(--color-mid-gray) 15%, transparent);
+  color: var(--color-ink-2);
+  background: var(--color-wash);
 }
 .ov-close:hover {
   color: var(--color-text);
-  background: color-mix(in srgb, var(--color-mid-gray) 30%, transparent);
+  background: var(--color-line);
 }

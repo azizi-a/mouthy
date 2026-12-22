@@ -37,11 +37,11 @@ const CrashPanel: React.FC<CrashPanelProps> = ({ error, componentStack }) => {
         <TriangleAlert className="h-6 w-6 shrink-0 text-error" />
         <h1 className="text-lg font-semibold">{t("crash.title")}</h1>
       </div>
-      <p className="text-sm text-mid-gray">{t("crash.hint")}</p>
+      <p className="text-sm text-ink-2">{t("crash.hint")}</p>
       <p className="text-sm font-medium select-text break-words">
         {error.message}
       </p>
-      <pre className="rounded-lg border border-mid-gray/30 bg-[var(--color-log-surface)] p-3 font-mono text-xs leading-relaxed select-text whitespace-pre-wrap break-words">
+      <pre className="rounded-lg border border-line bg-[var(--color-log-surface)] p-3 font-mono text-xs leading-relaxed select-text whitespace-pre-wrap break-words">
         {details}
       </pre>
     </div>

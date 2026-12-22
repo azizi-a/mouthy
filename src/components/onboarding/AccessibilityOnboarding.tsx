@@ -193,7 +193,7 @@ const AccessibilityOnboarding: React.FC<AccessibilityOnboardingProps> = ({
         </div>
 
         {/* Accessibility Permission Card */}
-        <div className="w-full p-4 rounded-lg bg-white/5 border border-mid-gray/20">
+        <div className="w-full p-4 rounded-lg bg-wash border border-line">
           <div className="flex items-center gap-4">
             <div className="p-3 rounded-full bg-logo-primary/20 shrink-0">
               <Keyboard className="w-6 h-6 text-logo-primary" />
@@ -202,7 +202,7 @@ const AccessibilityOnboarding: React.FC<AccessibilityOnboardingProps> = ({
               <h3 className="font-medium text-text">
                 {t("onboarding.permissions.accessibility.title")}
               </h3>
-              <p className="text-sm text-text/60 mb-3">
+              <p className="text-sm text-ink-2 mb-3">
                 {t("onboarding.permissions.accessibility.description")}
               </p>
               {accessibility === "waiting" ? (

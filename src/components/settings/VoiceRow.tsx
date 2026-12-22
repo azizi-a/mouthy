@@ -65,7 +65,7 @@ export const PreviewNotice: React.FC<{ voice: string }> = ({ voice }) => {
   }
   if (active === voice && waiting && getSetting("tts_backend") === "http") {
     return (
-      <p className="text-xs text-mid-gray">
+      <p className="text-xs text-ink-2">
         {t("settings.speech.voice.waitingForServer")}
       </p>
     );
