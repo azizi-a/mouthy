@@ -10,6 +10,12 @@ import { SettingContainer } from "../../ui/SettingContainer";
 import { SettingsGroup } from "../../ui/SettingsGroup";
 import { FileRow, useMegabytes } from "../FileRow";
 import { VoiceRow } from "../VoiceRow";
+import {
+  blendLabel,
+  blendPercents,
+  sharedNames,
+  voiceLabel,
+} from "@/lib/utils/voiceName";
 
 const LICENCE_URL = "https://www.apache.org/licenses/LICENSE-2.0";
 const SOURCE_URL = "https://huggingface.co/onnx-community/Kokoro-82M-v1.0-ONNX";
@@ -29,11 +35,14 @@ export const ModelsSettings: React.FC = () => {
   const models = list.files.filter((file) => file.kind === "model");
   const voices = list.files.filter((file) => file.kind === "voice");
   const dictionary = list.files.find((file) => file.kind === "dictionary");
-  const shares = new Map<string, number>();
-  for (const { id, share } of list.voice_parts) {
-    shares.set(id, (shares.get(id) ?? 0) + share);
-  }
+  const percents = blendPercents(list.voice_parts);
+  const shares = new Map(percents.map(({ id, percent }) => [id, percent]));
   const blended = shares.size > 1;
+  const shared = sharedNames(voices.map((file) => file.id));
+  const label = (id: string) =>
+    voiceLabel(id, shared, (language) =>
+      t(`settings.models.voices.language.${language}`),
+    );
   const activeFiles = [
     models.find((file) => file.id === variant),
     ...voices.filter((file) => shares.has(file.id)),
@@ -76,10 +85,15 @@ export const ModelsSettings: React.FC = () => {
     ].filter((problem): problem is string => Boolean(problem));
     if (problems.length === 0) {
       return {
-        text: t("settings.models.status.ready", {
-          model: variant,
-          voice,
-        }),
+        text: blended
+          ? t("settings.models.status.readyBlend", {
+              model: variant,
+              voices: blendLabel(percents, label),
+            })
+          : t("settings.models.status.ready", {
+              model: variant,
+              voice: label(percents[0]?.id ?? voice ?? ""),
+            }),
       };
     }
     const waiting = needed.filter((file) => !file.downloading);
@@ -102,10 +116,8 @@ export const ModelsSettings: React.FC = () => {
   };
   const { text, action } = status();
 
-  const shareOf = (file: ModelFile) => {
-    const share = shares.get(file.id);
-    return blended && share !== undefined ? Math.round(share * 100) : undefined;
-  };
+  const shareOf = (file: ModelFile) =>
+    blended ? shares.get(file.id) : undefined;
 
   const rowProps = (file: ModelFile) => ({
     file,

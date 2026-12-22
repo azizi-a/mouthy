@@ -1,7 +1,9 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
+import { fold } from "./search";
 import {
   blendLabel,
+  blendPercents,
   genderOf,
   groupVoices,
   languageOf,
@@ -70,28 +72,62 @@ assert.equal(
 );
 assert.equal(languageOf("bm_lewis(70)+bm_george(30)"), "britishEnglish");
 
-// Blends.
+// Blends: whole percentages that sum to 100, as the rows show them.
 const name = (id: string) => voiceLabel(id, shared, english);
+const lewisGeorge = [
+  { id: "bm_lewis", share: 0.7 },
+  { id: "bm_george", share: 0.3 },
+];
 assert.equal(
-  blendLabel(
-    [
-      { id: "bm_lewis", share: 0.7 },
-      { id: "bm_george", share: 0.3 },
-    ],
-    name,
-  ),
+  blendLabel(blendPercents(lewisGeorge), name),
   "Lewis 70% + George 30%",
+);
+assert.deepEqual(
+  blendPercents([
+    { id: "bm_lewis", share: 0.75 },
+    { id: "bm_george", share: 0.25 },
+  ]),
+  [
+    { id: "bm_lewis", percent: 75 },
+    { id: "bm_george", percent: 25 },
+  ],
+);
+assert.deepEqual(
+  blendPercents([
+    { id: "bm_lewis", share: 1 / 3 },
+    { id: "bm_george", share: 2 / 3 },
+  ]).map((p) => p.percent),
+  [33, 67],
+);
+assert.deepEqual(
+  blendPercents([
+    { id: "bm_lewis", share: 1 / 3 },
+    { id: "bm_george", share: 1 / 3 },
+    { id: "bf_emma", share: 1 / 3 },
+  ]).map((p) => p.percent),
+  [34, 33, 33],
+);
+// The same voice twice is one voice with both shares.
+assert.deepEqual(
+  blendPercents([
+    { id: "bm_lewis", share: 0.5 },
+    { id: "bm_lewis", share: 0.5 },
+  ]),
+  [{ id: "bm_lewis", percent: 100 }],
 );
 assert.equal(
   blendLabel(
-    [
+    blendPercents([
       { id: "ef_dora", share: 0.5 },
       { id: "pf_dora", share: 0.5 },
-    ],
+    ]),
     name,
   ),
   "Dora (Spanish) 50% + Dora (Brazilian Portuguese) 50%",
 );
+
+assert.equal(fold("Español"), "espanol");
+assert.equal(fold("FRANÇAIS"), "francais");
 
 // Grouping: installed languages first, English leading each part; Female then
 // Male; names A–Z; ids naming no language last.

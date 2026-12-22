@@ -10,10 +10,13 @@ import { SettingContainer } from "../ui/SettingContainer";
 import { ToggleSwitch } from "../ui/ToggleSwitch";
 import { Input } from "../ui/Input";
 import { isComposingKeyEvent } from "@/lib/utils/keyboard";
+import { fold } from "@/lib/utils/search";
 import {
+  blendPercents,
   groupVoices,
   languageOf,
   voiceName,
+  type Gender,
   type VoiceGroup,
 } from "@/lib/utils/voiceName";
 import { OtherVoice } from "./OtherVoice";
@@ -102,10 +105,10 @@ export const VoicePicker: React.FC<VoicePickerProps> = ({
         ? [{ id: voice, share: 1 }]
         : [];
   const blended = parts.length > 1;
-  const shareOf = (id: string) => {
-    const part = parts.find((p) => p.id === id);
-    return blended && part ? Math.round(part.share * 100) : undefined;
-  };
+  const percents = new Map(
+    blendPercents(parts).map(({ id, percent }) => [id, percent]),
+  );
+  const shareOf = (id: string) => (blended ? percents.get(id) : undefined);
   const inUse = (id: string) => parts.some((part) => part.id === id);
 
   const fileOf = (id: string): ModelFile | undefined =>
@@ -174,29 +177,39 @@ export const VoicePicker: React.FC<VoicePickerProps> = ({
     key === "other"
       ? t("settings.speech.voice.otherGroup")
       : t(`settings.models.voices.language.${key}`);
-  // The filter keeps a whole language when its heading matches, else the
-  // voices whose name or id does.
-  const needle = query.trim().toLocaleLowerCase();
-  const matches = (text: string) => text.toLocaleLowerCase().includes(needle);
-  const shown = needle
-    ? listed
-        .map((group) =>
-          matches(heading(group.key))
-            ? group
-            : {
-                ...group,
-                genders: group.genders
-                  .map(({ gender, ids }) => ({
-                    gender,
-                    ids: ids.filter(
-                      (id) => matches(voiceName(id)) || matches(id),
-                    ),
-                  }))
-                  .filter(({ ids }) => ids.length > 0),
-              },
-        )
-        .filter((group) => group.genders.length > 0)
-    : listed;
+  // Every word typed must match the voice's language, the start of its
+  // gender ("male" is not in "female"), its name or its id.
+  const words = fold(query).split(/\s+/).filter(Boolean);
+  const keeps = (key: VoiceGroup["key"], gender: Gender | null, id: string) =>
+    words.every(
+      (word) =>
+        fold(heading(key)).includes(word) ||
+        (gender !== null &&
+          [fold(t(`settings.models.voices.${gender}`)), gender].some((g) =>
+            g.startsWith(word),
+          )) ||
+        fold(voiceName(id)).includes(word) ||
+        fold(id).includes(word),
+    );
+  const shown =
+    words.length > 0
+      ? listed
+          .map((group) => ({
+            ...group,
+            genders: group.genders
+              .map(({ gender, ids }) => ({
+                gender,
+                ids: ids.filter((id) => keeps(group.key, gender, id)),
+              }))
+              .filter(({ ids }) => ids.length > 0),
+          }))
+          .filter((group) => group.genders.length > 0)
+      : listed;
+  const shownCount = shown.reduce(
+    (sum, group) =>
+      sum + group.genders.reduce((n, { ids }) => n + ids.length, 0),
+    0,
+  );
   const otherOpen = showOther || serverError !== undefined || serverEmpty;
 
   return (
@@ -254,36 +267,45 @@ export const VoicePicker: React.FC<VoicePickerProps> = ({
             variant="compact"
             className="w-full"
           />
+          <p className="sr-only" aria-live="polite">
+            {words.length > 0 &&
+              t("settings.speech.voice.shown", { count: shownCount })}
+          </p>
         </div>
       )}
       {shown.length > 0 ? (
         <div className="max-h-[400px] overflow-y-auto">
           {shown.map((group) => (
-            <div key={group.key}>
+            // A line between groups and between every subheading and row.
+            <div
+              key={group.key}
+              className="border-t border-line first:border-t-0"
+            >
               <div className="sticky top-0 z-10 px-4 py-1.5 bg-background border-b border-line">
                 <h4 className="text-xs font-medium text-ink-2 uppercase tracking-wide">
                   {heading(group.key)}
                 </h4>
               </div>
-              {group.genders.map(({ gender, ids }) => (
-                <div key={gender ?? "none"}>
-                  {gender && (
-                    <h5 className="px-4 pt-2 pb-1 text-xs text-ink-2">
+              <div className="divide-y divide-line">
+                {group.genders.flatMap(({ gender, ids }) => [
+                  gender && (
+                    <h5
+                      key={gender}
+                      className="px-4 pt-2 pb-1 text-xs text-ink-2"
+                    >
                       {t(`settings.models.voices.${gender}`)}
                     </h5>
-                  )}
-                  <div className="divide-y divide-line">
-                    {ids.map((id) => row(id, id, true))}
-                  </div>
-                </div>
-              ))}
+                  ),
+                  ...ids.map((id) => row(id, id, true)),
+                ])}
+              </div>
             </div>
           ))}
         </div>
       ) : (
         !serverError && (
           <p className="px-4 py-3 text-xs text-ink-2">
-            {needle && listed.length > 0
+            {words.length > 0 && listed.length > 0
               ? t("settings.speech.voice.noMatch", { query: query.trim() })
               : serverEmpty
                 ? t("settings.speech.voice.serverEmpty")

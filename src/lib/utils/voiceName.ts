@@ -65,14 +65,42 @@ export const voiceLabel = (
     : voiceName(id);
 };
 
+/**
+ * Each voice's whole-number share of a blend, one entry per voice in the
+ * order first met. They sum to 100: the points rounding loses go to the
+ * largest remainders, so a 1:1:1 blend reads 34 + 33 + 33.
+ */
+export const blendPercents = (
+  parts: { id: string; share: number }[],
+): { id: string; percent: number }[] => {
+  const shares = new Map<string, number>();
+  for (const { id, share } of parts)
+    shares.set(id, (shares.get(id) ?? 0) + share);
+  const total = [...shares.values()].reduce((sum, share) => sum + share, 0);
+  if (total <= 0) return [...shares.keys()].map((id) => ({ id, percent: 0 }));
+  const exact = [...shares].map(([id, share]) => ({
+    id,
+    exact: (share / total) * 100,
+  }));
+  const percents = exact.map(({ exact }) => Math.floor(exact));
+  let left = 100 - percents.reduce((sum, p) => sum + p, 0);
+  [...exact.keys()]
+    .sort(
+      (a, b) =>
+        exact[b].exact - percents[b] - (exact[a].exact - percents[a]) || a - b,
+    )
+    .forEach((i) => {
+      if (left-- > 0) percents[i] += 1;
+    });
+  return exact.map(({ id }, i) => ({ id, percent: percents[i] }));
+};
+
 /** A blend's voices and shares: "Lewis 70% + George 30%". */
 export const blendLabel = (
-  parts: { id: string; share: number }[],
+  parts: { id: string; percent: number }[],
   label: (id: string) => string,
 ): string =>
-  parts
-    .map((part) => `${label(part.id)} ${Math.round(part.share * 100)}%`)
-    .join(" + ");
+  parts.map((part) => `${label(part.id)} ${part.percent}%`).join(" + ");
 
 export type Gender = "female" | "male";
 

@@ -99,6 +99,7 @@
         "noneListed": "No voice is downloaded yet.",
         "search": "Search voices",
         "noMatch": "No voice matches “{{query}}”",
+        "shown": "Voices shown: {{count}}",
         "noneInstalled": "No voice is downloaded yet. Download one below, or manage files on the Models page.",
         "modelMissing": "The offline model is not downloaded yet, so voices cannot speak or preview.",
         "openModels": "Open Models",
@@ -166,7 +167,8 @@
         "unlistedVoice": "Voice {{voice}} has no file here: pick one below, or type a listed voice in General.",
         "downloadMissing": "Download ({{size}})",
         "failed": "The offline voice did not load: {{error}}",
-        "ready": "Ready to speak offline with the {{model}} model and the {{voice}} voice."
+        "ready": "Ready to speak offline with the {{model}} model and the {{voice}} voice.",
+        "readyBlend": "Ready to speak offline with the {{model}} model and a blend of {{voices}}."
       },
       "model": {
         "title": "Model",

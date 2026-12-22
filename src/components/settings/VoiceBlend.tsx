@@ -6,7 +6,14 @@ import { Button } from "../ui/Button";
 import { Dropdown } from "../ui/Dropdown";
 import { SettingContainer } from "../ui/SettingContainer";
 import { RangeInput } from "../ui/Slider";
-import { blendLabel, sharedNames, voiceLabel } from "@/lib/utils/voiceName";
+import {
+  blendLabel,
+  blendPercents,
+  groupVoices,
+  languageOf,
+  sharedNames,
+  voiceLabel,
+} from "@/lib/utils/voiceName";
 import { PreviewButton, PreviewNotice } from "./VoiceRow";
 
 const DEFAULT_WEIGHT = 70;
@@ -58,7 +65,7 @@ export const VoiceBlend: React.FC<VoiceBlendProps> = ({
     voiceLabel(id, shared, (language) =>
       t(`settings.models.voices.language.${language}`),
     );
-  const summary = (blend: VoicePart[]) =>
+  const summary = (blend: { id: string; percent: number }[]) =>
     t("settings.speech.voice.blend.summary", {
       voices: blendLabel(blend, label),
     });
@@ -80,7 +87,7 @@ export const VoiceBlend: React.FC<VoiceBlendProps> = ({
       >
         <div className="flex items-center gap-2 min-w-0">
           <span className="text-xs truncate max-w-[360px]" title={voice}>
-            {summary(parts)}
+            {summary(blendPercents(parts))}
           </span>
           <Button variant="secondary" size="sm" onClick={onEditOther}>
             {t("settings.speech.voice.blend.editInOther")}
@@ -90,9 +97,25 @@ export const VoiceBlend: React.FC<VoiceBlendProps> = ({
     );
   }
 
-  const options = candidates
-    .filter((id) => id !== first)
-    .map((id) => ({ value: id, label: label(id) }));
+  // In the picker's order, each with its id and language.
+  const options = groupVoices(
+    candidates.filter((id) => id !== first),
+    languageOf,
+    () => true,
+  )
+    .flatMap((group) => group.genders.flatMap(({ ids }) => ids))
+    .map((id) => {
+      const language = languageOf(id);
+      return {
+        value: id,
+        label: label(id),
+        description: language
+          ? `${id} · ${t(`settings.models.voices.language.${language}`)}`
+          : id,
+      };
+    });
+  const unchangedLive =
+    live && second === parts[1].id && weight === toWeight(parts[0].share);
 
   return (
     <SettingContainer
@@ -145,10 +168,15 @@ export const VoiceBlend: React.FC<VoiceBlendProps> = ({
         {second && (
           <div className="flex items-center justify-between gap-2">
             <span className="text-xs truncate max-w-[360px]" title={spec}>
-              {summary([
-                { id: first, share: weight / 100 },
-                { id: second, share: (100 - weight) / 100 },
-              ])}
+              {summary(
+                // The blend in use reads as its rows do until the slider moves.
+                unchangedLive
+                  ? blendPercents(parts)
+                  : [
+                      { id: first, percent: weight },
+                      { id: second, percent: 100 - weight },
+                    ],
+              )}
             </span>
             <div className="flex items-center gap-1 shrink-0">
               <PreviewButton voice={spec} />
