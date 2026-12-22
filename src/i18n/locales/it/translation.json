@@ -261,10 +261,11 @@
       "overlay": {
         "style": {
           "title": "Overlay",
-          "description": "Choose the overlay: None hides it, Minimal shows a compact pill.",
+          "description": "Choose the overlay: None hides it, Minimal shows a compact pill, Read-along shows the piece of text being spoken, a sentence or part of a long one, as Mouthy cleaned it. It does not follow word by word.",
           "options": {
             "none": "Nessuno",
-            "minimal": "Minimo"
+            "minimal": "Minimo",
+            "readalong": "Read-along"
           }
         },
         "position": {

@@ -597,9 +597,10 @@ load_error: string | null }
 export type ModelVariant = "int8" | "fp32"
 export type OverlayPosition = "top" | "bottom" | "center"
 /**
- * Which overlay to display: `Minimal` is the compact pill, `None` hides it.
+ * Which overlay to display: `Minimal` is the compact pill, `ReadAlong` a
+ * panel showing the piece of text being spoken, `None` hides it.
  */
-export type OverlayStyle = "none" | "minimal"
+export type OverlayStyle = "none" | "minimal" | "readalong"
 /**
  * What the overlay shows, sent as the `show-overlay` payload. A read's
  * failure is also kept as the notice.

@@ -261,10 +261,11 @@
       "overlay": {
         "style": {
           "title": "오버레이",
-          "description": "Choose the overlay: None hides it, Minimal shows a compact pill.",
+          "description": "Choose the overlay: None hides it, Minimal shows a compact pill, Read-along shows the piece of text being spoken, a sentence or part of a long one, as Mouthy cleaned it. It does not follow word by word.",
           "options": {
             "none": "없음",
-            "minimal": "간단"
+            "minimal": "간단",
+            "readalong": "Read-along"
           }
         },
         "position": {
