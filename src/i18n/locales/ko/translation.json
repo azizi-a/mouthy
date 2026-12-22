@@ -4,8 +4,11 @@
     "quit": "종료",
     "speakSelection": "Speak Selection",
     "stop": "Stop",
+    "currentVoice": "Voice: {{voice}}",
+    "currentVoiceAsEnglish": "Voice: {{voice}}, as English",
+    "readAsEnglish": "Read as English",
     "secureInputWarning": "⚠ Secure Input으로 단축키가 차단됨",
-    "readFailed": "⚠ The last read failed"
+    "cannotRead": "⚠ Mouthy can't read right now"
   },
   "sidebar": {
     "general": "일반",
@@ -414,7 +417,7 @@
     "dismiss": "Dismiss"
   },
   "notices": {
-    "speechFailed": "Speech failed",
+    "cannotRead": "Mouthy can't read",
     "modelMissing": "Offline voice files are missing",
     "openSettings": "Open Settings",
     "openModels": "Open Models",

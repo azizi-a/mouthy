@@ -54,6 +54,53 @@ impl VoiceSpec {
     }
 }
 
+/// Each voice's whole-number share of a blend, one entry per voice in the
+/// order first met. They sum to 100: the points rounding loses go to the
+/// largest remainders, so a 1:1:1 blend reads 34 + 33 + 33. Worked out as
+/// Settings works it out from the shares it is sent (`blendPercents` in
+/// `src/lib/utils/voiceName.ts`), so the tray and Settings always agree.
+pub fn blend_percents<'a>(shares: impl IntoIterator<Item = (&'a str, f32)>) -> Vec<(&'a str, u32)> {
+    let mut merged: Vec<(&str, f64)> = Vec::new();
+    for (id, share) in shares {
+        // Settings reads each share from JSON, which writes an f32 as its
+        // shortest decimal, as `Display` does.
+        let share: f64 = share.to_string().parse().unwrap_or(0.0);
+        match merged.iter_mut().find(|(seen, _)| *seen == id) {
+            Some((_, total)) => *total += share,
+            None => merged.push((id, share)),
+        }
+    }
+    let total = merged.iter().fold(0.0, |sum, &(_, share)| sum + share);
+    if total <= 0.0 {
+        return merged.into_iter().map(|(id, _)| (id, 0)).collect();
+    }
+    let exact: Vec<f64> = merged
+        .iter()
+        .map(|&(_, share)| share / total * 100.0)
+        .collect();
+    let mut percents: Vec<u32> = exact.iter().map(|share| share.floor() as u32).collect();
+    let remainder = |i: usize, percents: &[u32]| exact[i] - f64::from(percents[i]);
+    let mut order: Vec<usize> = (0..exact.len()).collect();
+    order.sort_by(|&a, &b| {
+        remainder(b, &percents)
+            .partial_cmp(&remainder(a, &percents))
+            .unwrap_or(std::cmp::Ordering::Equal)
+            .then(a.cmp(&b))
+    });
+    let mut left = 100 - percents.iter().sum::<u32>().min(100);
+    for i in order {
+        if left > 0 {
+            percents[i] += 1;
+            left -= 1;
+        }
+    }
+    merged
+        .into_iter()
+        .zip(percents)
+        .map(|((id, _), percent)| (id, percent))
+        .collect()
+}
+
 /// The canonical form: no spaces, a weight only where it is not 1.
 impl fmt::Display for VoiceSpec {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {

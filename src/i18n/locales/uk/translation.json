@@ -4,8 +4,11 @@
     "quit": "Вийти",
     "speakSelection": "Speak Selection",
     "stop": "Stop",
+    "currentVoice": "Voice: {{voice}}",
+    "currentVoiceAsEnglish": "Voice: {{voice}}, as English",
+    "readAsEnglish": "Read as English",
     "secureInputWarning": "⚠ Комбінації клавіш заблоковано Secure Input",
-    "readFailed": "⚠ The last read failed"
+    "cannotRead": "⚠ Mouthy can't read right now"
   },
   "sidebar": {
     "general": "Загальні",
@@ -414,7 +417,7 @@
     "dismiss": "Dismiss"
   },
   "notices": {
-    "speechFailed": "Speech failed",
+    "cannotRead": "Mouthy can't read",
     "modelMissing": "Offline voice files are missing",
     "openSettings": "Open Settings",
     "openModels": "Open Models",

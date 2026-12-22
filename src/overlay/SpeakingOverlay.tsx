@@ -35,7 +35,7 @@ const SpeakingOverlay: React.FC = () => {
 
   const message =
     view.kind === "error"
-      ? `${t("notices.speechFailed")}: ${view.message}`
+      ? `${t("notices.cannotRead")}: ${view.message}`
       : view.kind === "model-missing"
         ? t("notices.modelMissing")
         : view.kind === "clipboard-empty"

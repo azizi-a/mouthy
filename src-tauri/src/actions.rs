@@ -712,7 +712,7 @@ fn speak_selection_on_main(
     let backend = match speech_backend(app, &settings, &settings.tts_voice, settings.tts_language) {
         Ok(backend) => backend,
         Err(view) => {
-            overlay::show_overlay(app, view);
+            overlay::show_voice_problem(app, view, true);
             return;
         }
     };
@@ -964,34 +964,6 @@ fn first_audio(
     Some((input, cleared))
 }
 
-/// Clears a missing-files notice once the settings voice has its files again,
-/// or the engine needs none. Called whenever the model files change.
-pub(crate) fn recheck_missing_files(app: &AppHandle) {
-    let Some(notice) = app.try_state::<overlay::Notice>() else {
-        return;
-    };
-    if missing_files_found(&notice, || settings_voice_has_files(app)) {
-        overlay::notice_changed(app);
-    }
-}
-
-/// Clears a missing-files notice when `has_files` says they are there now.
-/// Returns whether it did.
-fn missing_files_found(notice: &overlay::Notice, has_files: impl FnOnce() -> bool) -> bool {
-    // A missing-files notice is about the settings voice and model: a file
-    // asking for a voice that is not downloaded is read in the settings one.
-    notice.current() == Some(OverlayView::ModelMissing)
-        && has_files()
-        && notice.clear_if(|current| *current == OverlayView::ModelMissing)
-}
-
-fn settings_voice_has_files(app: &AppHandle) -> bool {
-    let settings = settings::get_settings(app);
-    settings.tts_backend == TtsBackend::Http
-        || local_model_files(app, &settings, &settings.tts_voice, settings.tts_language)
-            .is_ok_and(|files| files.missing().is_none())
-}
-
 /// The `speech-state` event's payload.
 #[derive(Clone, Debug, Serialize)]
 struct SpeechStateChange {
@@ -1038,6 +1010,36 @@ fn sentences_for(text: &str, backend: &tts::Backend) -> Vec<tts::text::Chunk> {
     }
 }
 
+/// Shows why the settings voice cannot read, as a read would, after the tray
+/// changed it with no Settings page in sight to say so. While a session
+/// speaks, the overlay stays its own and only the notice says so.
+pub(crate) fn show_if_unreadable(app: &AppHandle) {
+    let settings = settings::get_settings(app);
+    if let Err(view) = speech_backend(app, &settings, &settings.tts_voice, settings.tts_language) {
+        let speaking = app
+            .try_state::<TtsState>()
+            .is_some_and(|state| state.lock().is_some());
+        overlay::show_voice_problem(app, view, !speaking);
+    }
+}
+
+/// Clears a notice that the settings voice cannot read once it can, or
+/// brings it up to date: called whenever the model files, the voice, its
+/// reading language or the engine change.
+pub(crate) fn recheck_settings_voice(app: &AppHandle) {
+    let Some(notice) = app.try_state::<overlay::Notice>() else {
+        return;
+    };
+    let Some(checked) = notice.voice_problem() else {
+        return;
+    };
+    let settings = settings::get_settings(app);
+    let now = speech_backend(app, &settings, &settings.tts_voice, settings.tts_language);
+    if notice.settle_voice_problem(checked, now.map(|_| ())) {
+        overlay::notice_changed(app);
+    }
+}
+
 /// The backend a request will use, or the notice to show instead.
 fn speech_backend(
     app: &AppHandle,
@@ -1045,12 +1047,29 @@ fn speech_backend(
     voice: &str,
     language: ReadingLanguage,
 ) -> Result<tts::Backend, OverlayView> {
+    backend_in(
+        settings,
+        voice,
+        language,
+        || crate::commands::models_dir(app),
+        tts::espeak::find,
+    )
+}
+
+/// `speech_backend` with the models folder and espeak-ng passed in.
+fn backend_in(
+    settings: &AppSettings,
+    voice: &str,
+    language: ReadingLanguage,
+    models_dir: impl FnOnce() -> Result<PathBuf, String>,
+    find_espeak: impl FnOnce() -> Option<PathBuf>,
+) -> Result<tts::Backend, OverlayView> {
     match settings.tts_backend {
         // The server reads in whatever language it decides.
         TtsBackend::Http => Ok(http_backend(settings, voice)),
         TtsBackend::Local => {
-            let files = local_model_files(app, settings, voice, language)
-                .map_err(|message| OverlayView::Error { message })?;
+            let models_dir = models_dir().map_err(|message| OverlayView::Error { message })?;
+            let files = model_files(&models_dir, settings, voice, language, find_espeak);
             if let Some(missing) = files.missing() {
                 info!("The local voice is missing {missing}");
                 return Err(OverlayView::ModelMissing);
@@ -2697,21 +2716,76 @@ mod tests {
         );
     }
 
-    #[test]
-    fn a_missing_files_notice_goes_once_the_files_are_there() {
-        let notice = overlay::Notice::default();
-        notice.keep(&OverlayView::ModelMissing);
-        assert!(!missing_files_found(&notice, || false));
-        assert!(notice.is_full(), "still missing");
-        assert!(missing_files_found(&notice, || true));
-        assert!(!notice.is_full());
+    /// A models folder with the int8 model and `voices` in it.
+    fn models_with(voices: &[&str]) -> tempfile::TempDir {
+        let dir = tempfile::tempdir().unwrap();
+        install_voices(dir.path(), voices);
+        let model = tts::local::model_path(dir.path(), settings::ModelVariant::Int8);
+        std::fs::create_dir_all(model.parent().unwrap()).unwrap();
+        std::fs::write(model, b"model").unwrap();
+        dir
+    }
 
-        // Any other failure stays, and its files are not even looked at.
-        notice.keep(&failed_read());
-        assert!(!missing_files_found(&notice, || panic!(
-            "looked at the files"
-        )));
-        assert_eq!(notice.current(), Some(failed_read()));
+    #[test]
+    fn a_voice_problem_goes_once_a_change_makes_the_settings_voice_read() {
+        let dir = models_with(&["ef_dora", "bf_emma"]);
+        let settings = |voice: &str, language| AppSettings {
+            tts_model_variant: settings::ModelVariant::Int8,
+            tts_language: language,
+            ..local_settings(voice)
+        };
+        // As `recheck_settings_voice` checks the settings voice.
+        let now = |settings: &AppSettings| {
+            backend_in(
+                settings,
+                &settings.tts_voice,
+                settings.tts_language,
+                models(&dir),
+                no_espeak,
+            )
+            .map(|_| ())
+        };
+        let notice = overlay::Notice::default();
+        // As `recheck_settings_voice` settles it.
+        let settle = |notice: &overlay::Notice, now| {
+            notice
+                .voice_problem()
+                .is_some_and(|checked| notice.settle_voice_problem(checked, now))
+        };
+
+        // A Spanish voice without espeak-ng, as a tray pick would show it.
+        let spanish = settings("ef_dora", ReadingLanguage::Voice);
+        let Err(problem) = now(&spanish) else {
+            panic!("a Spanish voice needs espeak-ng");
+        };
+        notice.keep_voice_problem(&problem);
+        assert!(!settle(&notice, now(&spanish)));
+        // Read as English needs no espeak-ng; neither does Emma.
+        assert!(settle(
+            &notice,
+            now(&settings("ef_dora", ReadingLanguage::English))
+        ));
+        notice.keep_voice_problem(&problem);
+        assert!(settle(
+            &notice,
+            now(&settings("bf_emma", ReadingLanguage::Voice))
+        ));
+        // Nor the server.
+        notice.keep_voice_problem(&problem);
+        let server = AppSettings {
+            tts_backend: TtsBackend::Http,
+            ..spanish.clone()
+        };
+        assert!(settle(&notice, now(&server)));
+
+        // Missing files: a voice not downloaded, then one that is.
+        let lewis = settings("bm_lewis", ReadingLanguage::Voice);
+        assert_eq!(now(&lewis), Err(OverlayView::ModelMissing));
+        notice.keep(&OverlayView::ModelMissing);
+        assert!(!settle(&notice, now(&lewis)));
+        install_voices(dir.path(), &["bm_lewis"]);
+        assert!(settle(&notice, now(&lewis)));
+        assert!(!notice.is_full());
     }
 
     #[test]

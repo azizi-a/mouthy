@@ -12,6 +12,7 @@ use super::{ja_dictionary, local};
 use crate::settings::ModelVariant;
 use serde::Serialize;
 use specta::Type;
+use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
 
 const REVISION_URL: &str = "https://huggingface.co/onnx-community/Kokoro-82M-v1.0-ONNX/resolve/1939ad2a8e416c0acfeecc08a694d14ef25f2231";
@@ -219,10 +220,110 @@ pub fn find(models_dir: &Path, id: &str) -> Option<CatalogFile> {
     all(models_dir).into_iter().find(|file| file.id == id)
 }
 
+// How a voice is shown, as `src/lib/utils/voiceName.ts` shows it in Settings;
+// both are tested against `fixtures/voice-names.tsv`. Display only: the id is
+// what is stored, typed after `--voice` and logged.
+
+/// What follows a Kokoro-style prefix (`bf_`): a language letter, then the
+/// gender.
+fn after_kokoro_prefix(id: &str) -> Option<&str> {
+    let bytes = id.as_bytes();
+    let prefixed = bytes.len() >= 3
+        && bytes[0].is_ascii_lowercase()
+        && matches!(bytes[1], b'f' | b'm')
+        && bytes[2] == b'_';
+    prefixed.then(|| &id[3..])
+}
+
+/// `bf_emma` → "Emma"; any other id is shown as it is. Names are not translated.
+pub fn display_name(id: &str) -> String {
+    match after_kokoro_prefix(id) {
+        Some(name)
+            if !name.is_empty()
+                && name
+                    .bytes()
+                    .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit()) =>
+        {
+            name[..1].to_ascii_uppercase() + &name[1..]
+        }
+        _ => id.to_string(),
+    }
+}
+
+/// The language a Kokoro-style id names, for showing it: stricter than
+/// `VoiceLanguage::of`, which takes any id's first letter in either case.
+pub fn display_language(id: &str) -> Option<VoiceLanguage> {
+    after_kokoro_prefix(id).and_then(|_| VoiceLanguage::of(id))
+}
+
+/// Ids among `known` whose name another of them shares ("Dora": `ef_dora`,
+/// `pf_dora`), which are shown with their language outside a heading.
+pub fn shared_names<'a>(known: impl IntoIterator<Item = &'a str>) -> HashSet<String> {
+    let mut by_name: HashMap<String, HashSet<&str>> = HashMap::new();
+    for id in known {
+        by_name.entry(display_name(id)).or_default().insert(id);
+    }
+    by_name
+        .into_values()
+        .filter(|ids| ids.len() > 1)
+        .flatten()
+        .map(str::to_string)
+        .collect()
+}
+
+/// Where the catalog lists a voice, which orders languages as the picker does.
+pub fn voice_position(id: &str) -> Option<usize> {
+    VOICES.iter().position(|&(voice, _)| voice == id)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
-    use std::collections::HashSet;
+
+    /// Shared with `src/lib/utils/voiceName.test.ts`, so Settings and the tray
+    /// cannot name a voice differently.
+    const VOICE_NAMES: &str = include_str!("fixtures/voice-names.tsv");
+
+    #[test]
+    fn voices_are_named_as_settings_names_them() {
+        let rows: Vec<Vec<&str>> = VOICE_NAMES
+            .lines()
+            .filter(|line| !line.starts_with('#'))
+            .map(|line| line.split('\t').collect())
+            .collect();
+        let catalog: Vec<&str> = rows
+            .iter()
+            .filter(|row| row[3].starts_with("catalog"))
+            .map(|row| row[0])
+            .collect();
+        assert_eq!(
+            catalog,
+            VOICES.iter().map(|&(id, _)| id).collect::<Vec<_>>(),
+            "the fixture lists every catalog voice, in order"
+        );
+        for row in &rows {
+            let [id, name, language, _] = row[..] else {
+                panic!("a row needs four columns: {row:?}");
+            };
+            assert_eq!(display_name(id), name, "{id}");
+            let shown =
+                display_language(id).map(|language| serde_json::to_value(language).unwrap());
+            assert_eq!(
+                shown
+                    .as_ref()
+                    .and_then(|value| value.as_str())
+                    .unwrap_or("-"),
+                language,
+                "{id}"
+            );
+        }
+        let shared: HashSet<String> = rows
+            .iter()
+            .filter(|row| row[3].contains("shared"))
+            .map(|row| row[0].to_string())
+            .collect();
+        assert_eq!(shared_names(catalog.iter().copied()), shared);
+    }
 
     #[test]
     fn every_voice_is_listed_and_ids_are_unique() {

@@ -59,6 +59,11 @@ jobs:
         run: |
           bun install --frozen-lockfile
           bun run build
+      # The voice-name test shares its fixtures with the Rust tests below.
+      - name: Frontend tests
+        run: |
+          bun run test:keyboard
+          bun run test:voices
       # The Japanese dictionary the app downloads (the catalog's URL and
       # sha256), for the tests that read with it.
       - name: Download the Japanese dictionary

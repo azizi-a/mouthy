@@ -774,6 +774,10 @@ pub fn change_tts_backend_setting(app: AppHandle, backend: String) -> Result<(),
         }
     };
     settings::write_settings(&app, settings);
+    // Now, not after the preload, which waits for any speech in progress:
+    // the tray's voice menu and a notice that the voice cannot read follow
+    // the engine.
+    crate::commands::models::files_changed(&app);
     crate::actions::preload_local_voice(&app);
     Ok(())
 }

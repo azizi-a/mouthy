@@ -16,14 +16,15 @@ const describe = (notice: OverlayView, t: (key: string) => string) => ({
   title:
     notice.kind === "model-missing"
       ? t("notices.modelMissing")
-      : t("notices.speechFailed"),
+      : t("notices.cannotRead"),
   message: notice.kind === "error" ? notice.message : null,
 });
 
 /**
- * The last read that failed. The overlay shows it for a few seconds, or not
- * at all with Overlay set to None, so it stays here until it is dismissed, a
- * read plays audio or, for missing files, the files are downloaded.
+ * Why Mouthy can't read: the last read failed, or the voice chosen cannot
+ * read. The overlay shows it for a few seconds, or not at all with Overlay
+ * set to None, so it stays here until it is dismissed, a read plays audio or,
+ * for the voice, a change makes it read.
  */
 const NoticeLine: React.FC<NoticeLineProps> = ({ onOpenModels, onDismiss }) => {
   const { t } = useTranslation();

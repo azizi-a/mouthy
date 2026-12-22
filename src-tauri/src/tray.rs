@@ -20,17 +20,19 @@
 //! a hidden tray relies on tray-icon recreating it from the last applied
 //! icon/menu/tooltip, so those must only ever be set through the applier.
 
-use crate::settings;
+use crate::settings::{self, AppSettings, ReadingLanguage, TtsBackend};
 use crate::tray_i18n::{get_tray_translations, TrayStrings};
+use crate::tts::catalog::{self, VoiceLanguage};
+use crate::tts::voice::{self, VoiceSpec};
 use log::{debug, error, info, trace, warn};
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::path::PathBuf;
 use std::sync::{Mutex, MutexGuard};
 use std::time::Instant;
 use tauri::image::Image;
-use tauri::menu::{Menu, MenuItem, PredefinedMenuItem};
+use tauri::menu::{CheckMenuItem, Menu, MenuItem, PredefinedMenuItem, Submenu};
 use tauri::tray::TrayIcon;
-use tauri::{AppHandle, Manager, Theme};
+use tauri::{AppHandle, Emitter, Manager, Theme};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum TrayIconState {
@@ -52,16 +54,59 @@ struct MenuInputs {
     busy: bool,
     /// Shortcuts are blocked (macOS Secure Input).
     secure_input: bool,
-    /// A read failed and its notice is still up.
-    read_failed: bool,
+    /// A failure's notice is up: a read failed, or the voice cannot read.
+    cannot_read: bool,
     locale: String,
+    voice: Option<VoiceMenu>,
+}
+
+/// The Voice submenu and Read as English, for the local engine only: the tray
+/// never asks a server for its voices.
+#[derive(Clone, Debug, PartialEq, Eq)]
+struct VoiceMenu {
+    title: String,
+    /// The blend in use, worded as Settings words it; no voice is ticked then.
+    blend: Option<String>,
+    /// Installed voices under their language headings, as the picker orders them.
+    languages: Vec<VoiceGroup>,
+    read_as_english: Tick,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+struct VoiceGroup {
+    heading: String,
+    voices: Vec<VoiceItem>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+struct VoiceItem {
+    id: String,
+    name: String,
+    ticked: bool,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+struct Tick {
+    label: String,
+    ticked: bool,
+    enabled: bool,
+}
+
+/// From this many language headings ("Other" counts), each language is its
+/// own submenu; with fewer, one list under greyed headings.
+const NESTED_FROM_LANGUAGES: usize = 3;
+
+impl VoiceMenu {
+    fn nested(&self) -> bool {
+        self.languages.len() >= NESTED_FROM_LANGUAGES
+    }
 }
 
 impl MenuInputs {
     /// One badge stands for every line under the version, so it goes only
     /// when the last of them does.
     fn badge(&self) -> bool {
-        self.secure_input || self.read_failed
+        self.secure_input || self.cannot_read
     }
 }
 
@@ -93,6 +138,12 @@ struct TrayInner {
     next_seq: u64,
     /// Sequence number of the request that produced `desired`.
     desired_seq: u64,
+    /// The installed voices, listed off the main thread (`refresh_voice_menu`).
+    voices: Vec<String>,
+    /// Handed out to each listing, so a slow one can't overwrite a later one.
+    voices_asked: u64,
+    /// The listing `voices` came from.
+    voices_listed: u64,
 }
 
 /// Tauri managed state owning the tray's desired/applied snapshots.
@@ -109,6 +160,9 @@ impl TrayState {
             icons: HashMap::new(),
             next_seq: 0,
             desired_seq: 0,
+            voices: Vec::new(),
+            voices_asked: 0,
+            voices_listed: 0,
         }))
     }
 
@@ -237,7 +291,7 @@ fn config_value<'a>(text: &'a str, group: &str, key: &str) -> Option<&'a str> {
 /// Gets the appropriate icon path for the given theme and state.
 ///
 /// `warning` overlays a badge on the idle icon while keyboard shortcuts are
-/// blocked (macOS Secure Input) or a failed read's notice is up; the speaking
+/// blocked (macOS Secure Input) or a failure's notice is up; the speaking
 /// icon is kept so in-flight activity stays recognizable.
 pub fn get_icon_path(theme: AppTheme, state: TrayIconState, warning: bool) -> &'static str {
     if warning && state == TrayIconState::Idle {
@@ -274,6 +328,61 @@ pub fn update_tray_menu(app: &AppHandle) {
     sync_tray(app);
 }
 
+/// Rebuilds the menu even if nothing it shows changed: clicking a check item
+/// ticks or unticks it natively, so re-choosing the voice in use would leave
+/// it unticked (as in cjpais/Handy#1319).
+fn rebuild_tray_menu(app: &AppHandle) {
+    sync_tray_with(app, forget_applied_menu);
+}
+
+fn forget_applied_menu(inner: &mut TrayInner) {
+    inner.applied_menu = None;
+}
+
+/// Whether the icon and the menu differ from what the tray shows.
+fn stale(inner: &TrayInner, desired: &TrayDesired) -> (bool, bool) {
+    (
+        inner.applied_icon != Some(desired.icon_path),
+        inner.applied_menu.as_ref() != Some(&desired.menu),
+    )
+}
+
+/// Re-syncs the tray after the voices, the voice or its reading language may
+/// have changed: at once from the settings, then again if listing the
+/// installed voices, off the main thread, finds them changed.
+pub fn refresh_voice_menu(app: &AppHandle) {
+    let Some(state) = app.try_state::<TrayState>() else {
+        return;
+    };
+    sync_tray(app);
+    let asked = {
+        let mut inner = state.lock();
+        inner.voices_asked += 1;
+        inner.voices_asked
+    };
+    let app = app.clone();
+    tauri::async_runtime::spawn_blocking(move || {
+        let voices = crate::commands::models_dir(&app)
+            .map(|dir| crate::tts::local::installed_voices(&dir))
+            .unwrap_or_default();
+        let Some(state) = app.try_state::<TrayState>() else {
+            return;
+        };
+        {
+            let mut inner = state.lock();
+            if asked < inner.voices_listed {
+                return;
+            }
+            inner.voices_listed = asked;
+            if inner.voices == voices {
+                return;
+            }
+            inner.voices = voices;
+        }
+        sync_tray(&app);
+    });
+}
+
 /// Records the current desired tray state and schedules one apply on the main
 /// thread (or lets an already-pending apply pick it up). Never blocks on the
 /// main thread.
@@ -292,11 +401,11 @@ fn sync_tray_with(app: &AppHandle, update: impl FnOnce(&mut TrayInner)) {
 
     // Record intent and claim a sequence number in one critical section, so
     // sequence order == the order in which state changes were requested.
-    let (seq, icon_state) = {
+    let (seq, icon_state, voices) = {
         let mut inner = state.lock();
         update(&mut inner);
         inner.next_seq += 1;
-        (inner.next_seq, inner.icon_state)
+        (inner.next_seq, inner.icon_state, inner.voices.clone())
     };
 
     // Tray not built yet (early secure-input monitor callbacks). The intent
@@ -305,7 +414,7 @@ fn sync_tray_with(app: &AppHandle, update: impl FnOnce(&mut TrayInner)) {
         return;
     }
 
-    let desired = compute_desired(app, icon_state);
+    let desired = compute_desired(app, icon_state, &voices);
 
     // Decode the icon off the main thread, once per path, outside the lock.
     let needs_icon = !state.lock().icons.contains_key(desired.icon_path);
@@ -352,18 +461,166 @@ fn sync_tray_with(app: &AppHandle, update: impl FnOnce(&mut TrayInner)) {
     }
 }
 
-fn compute_desired(app: &AppHandle, icon_state: TrayIconState) -> TrayDesired {
+fn compute_desired(app: &AppHandle, icon_state: TrayIconState, voices: &[String]) -> TrayDesired {
     let settings = settings::get_settings(app);
+    let strings = get_tray_translations(Some(settings.app_language.clone()));
     desired(
         get_current_theme(app),
         icon_state,
         MenuInputs {
             busy: icon_state.is_busy(),
             secure_input: crate::secure_input::tray_warning_active(app),
-            read_failed: crate::overlay::has_notice(app),
+            cannot_read: crate::overlay::has_notice(app),
+            voice: voice_menu(&settings, voices, &strings),
             locale: settings.app_language,
         },
     )
+}
+
+/// The Voice submenu and Read as English for `settings`, listing `installed`.
+fn voice_menu(
+    settings: &AppSettings,
+    installed: &[String],
+    strings: &TrayStrings,
+) -> Option<VoiceMenu> {
+    if settings.tts_backend != TtsBackend::Local {
+        return None;
+    }
+    let spec = VoiceSpec::parse(&settings.tts_voice).ok();
+    let parts: Vec<(&str, f32)> = spec
+        .as_ref()
+        .map_or_else(Vec::new, |spec| spec.shares().collect());
+    let current = match parts.as_slice() {
+        [(voice, _)] => Some(*voice),
+        _ => None,
+    };
+    let blend = (parts.len() > 1).then(|| {
+        let shared = shared_with(installed, &parts);
+        let voices = voice::blend_percents(parts.iter().copied())
+            .into_iter()
+            .map(|(id, percent)| format!("{} {percent}%", voice_label(id, &shared, strings)))
+            .collect::<Vec<_>>()
+            .join(" + ");
+        strings.blend_summary.replace("{{voices}}", &voices)
+    });
+    // The engine reads a blend in its first voice's language, and an id
+    // naming none as American English.
+    let first = parts
+        .first()
+        .map_or(settings.tts_voice.as_str(), |&(id, _)| id);
+    let english_voice = matches!(
+        VoiceLanguage::of(first),
+        None | Some(VoiceLanguage::AmericanEnglish | VoiceLanguage::BritishEnglish)
+    );
+    let read_as_english = Tick {
+        label: strings.read_as_english.clone(),
+        ticked: settings.tts_language == ReadingLanguage::English,
+        enabled: !english_voice,
+    };
+    let name = match (current, &blend) {
+        (_, Some(_)) => strings.blend_title.clone(),
+        (Some(voice), None) => voice_label(voice, &shared_with(installed, &parts), strings),
+        (None, None) => catalog::display_name(&settings.tts_voice),
+    };
+    // Only where Read as English changes what is heard.
+    let title = if read_as_english.enabled && read_as_english.ticked {
+        &strings.current_voice_as_english
+    } else {
+        &strings.current_voice
+    };
+    Some(VoiceMenu {
+        title: title.replace("{{voice}}", &name),
+        blend,
+        languages: voice_groups(installed, current, strings),
+        read_as_english,
+    })
+}
+
+/// Ids whose name another installed voice or another part of the voice in
+/// use shares: outside a heading, a name carries its language only then.
+fn shared_with(installed: &[String], parts: &[(&str, f32)]) -> HashSet<String> {
+    catalog::shared_names(
+        installed
+            .iter()
+            .map(String::as_str)
+            .chain(parts.iter().map(|&(id, _)| id)),
+    )
+}
+
+/// `installed` as the picker lists them: by language, English first, then
+/// in the catalog's order, ids naming no language last; names A–Z.
+fn voice_groups(
+    installed: &[String],
+    current: Option<&str>,
+    strings: &TrayStrings,
+) -> Vec<VoiceGroup> {
+    let mut ids: Vec<&str> = installed.iter().map(String::as_str).collect();
+    ids.sort_by_key(|id| (catalog::voice_position(id).unwrap_or(usize::MAX), *id));
+    let mut groups: Vec<(Option<VoiceLanguage>, Vec<&str>)> = vec![
+        (Some(VoiceLanguage::BritishEnglish), Vec::new()),
+        (Some(VoiceLanguage::AmericanEnglish), Vec::new()),
+    ];
+    for id in ids {
+        let language = catalog::display_language(id);
+        match groups.iter_mut().find(|(key, _)| *key == language) {
+            Some((_, voices)) => voices.push(id),
+            None => groups.push((language, vec![id])),
+        }
+    }
+    groups.sort_by_key(|(language, _)| language.is_none());
+    groups
+        .into_iter()
+        .filter(|(_, voices)| !voices.is_empty())
+        .map(|(language, mut voices)| {
+            voices.sort_by_cached_key(|id| {
+                let name = catalog::display_name(id);
+                (name.to_lowercase(), name, id.to_string())
+            });
+            VoiceGroup {
+                heading: language.map_or_else(
+                    || strings.other_group.clone(),
+                    |language| language_name(strings, language).to_string(),
+                ),
+                voices: voices
+                    .into_iter()
+                    .map(|id| VoiceItem {
+                        id: id.to_string(),
+                        name: catalog::display_name(id),
+                        ticked: current == Some(id),
+                    })
+                    .collect(),
+            }
+        })
+        .collect()
+}
+
+fn language_name(strings: &TrayStrings, language: VoiceLanguage) -> &str {
+    match language {
+        VoiceLanguage::AmericanEnglish => &strings.language_american_english,
+        VoiceLanguage::BritishEnglish => &strings.language_british_english,
+        VoiceLanguage::Japanese => &strings.language_japanese,
+        VoiceLanguage::Mandarin => &strings.language_mandarin,
+        VoiceLanguage::Spanish => &strings.language_spanish,
+        VoiceLanguage::French => &strings.language_french,
+        VoiceLanguage::Hindi => &strings.language_hindi,
+        VoiceLanguage::Italian => &strings.language_italian,
+        VoiceLanguage::BrazilianPortuguese => &strings.language_brazilian_portuguese,
+    }
+}
+
+/// A voice outside a language heading: its name, with its language where
+/// another voice here shares the name ("Dora (Spanish)").
+fn voice_label(id: &str, shared: &HashSet<String>, strings: &TrayStrings) -> String {
+    match catalog::display_language(id) {
+        Some(language) if shared.contains(id) => {
+            format!(
+                "{} ({})",
+                catalog::display_name(id),
+                language_name(strings, language)
+            )
+        }
+        _ => catalog::display_name(id),
+    }
 }
 
 fn desired(theme: AppTheme, icon_state: TrayIconState, menu: MenuInputs) -> TrayDesired {
@@ -401,8 +658,7 @@ fn apply_on_main(app: &AppHandle) {
         let Some(desired) = inner.desired.clone() else {
             return;
         };
-        let icon_changed = inner.applied_icon != Some(desired.icon_path);
-        let menu_changed = inner.applied_menu.as_ref() != Some(&desired.menu);
+        let (icon_changed, menu_changed) = stale(&inner, &desired);
         if !icon_changed && !menu_changed {
             trace!("tray apply: nothing changed");
             return;
@@ -488,23 +744,14 @@ fn version_label() -> String {
 
 /// The lines under the version, each opening Settings, where the full story
 /// is, in Settings' order: blocked shortcuts (macOS Secure Input), then a
-/// failed read. A locale that lacks a key gets the English string rather than
-/// a blank item (build.rs emits "" for missing keys).
+/// failure: a read that failed, or a voice that cannot read.
 fn warning_lines(inputs: &MenuInputs, strings: &TrayStrings) -> Vec<(&'static str, String)> {
-    let english = get_tray_translations(Some("en".to_string()));
-    let label = |own: &str, english: &str| if own.is_empty() { english } else { own }.to_string();
     let mut lines = Vec::new();
     if inputs.secure_input {
-        lines.push((
-            "secure_input_warning",
-            label(&strings.secure_input_warning, &english.secure_input_warning),
-        ));
+        lines.push(("secure_input_warning", strings.secure_input_warning.clone()));
     }
-    if inputs.read_failed {
-        lines.push((
-            "read_failed",
-            label(&strings.read_failed, &english.read_failed),
-        ));
+    if inputs.cannot_read {
+        lines.push(("cannot_read", strings.cannot_read.clone()));
     }
     lines
 }
@@ -520,55 +767,179 @@ fn build_menu(app: &AppHandle, inputs: &MenuInputs) -> tauri::Result<(Menu<tauri
     #[cfg(not(target_os = "macos"))]
     let (settings_accelerator, quit_accelerator) = (Some("Ctrl+,"), Some("Ctrl+Q"));
 
-    // Create common menu items
-    let version_label = version_label();
-    let version_i = MenuItem::with_id(app, "version", &version_label, false, None::<&str>)?;
-    let settings_i = MenuItem::with_id(
-        app,
-        "settings",
-        &strings.settings,
-        true,
-        settings_accelerator,
-    )?;
-    let quit_i = MenuItem::with_id(app, "quit", &strings.quit, true, quit_accelerator)?;
     let separator = || PredefinedMenuItem::separator(app);
+    let menu = Menu::new(app)?;
+    let version_label = version_label();
+    menu.append(&MenuItem::with_id(
+        app,
+        "version",
+        &version_label,
+        false,
+        None::<&str>,
+    )?)?;
+    menu.append(&separator()?)?;
 
-    let speak_i = MenuItem::with_id(
+    // Right below the version line, so they're the first actionable thing seen.
+    let mut tooltip = version_label;
+    let lines = warning_lines(inputs, &strings);
+    for (id, label) in &lines {
+        menu.append(&MenuItem::with_id(app, *id, label, true, None::<&str>)?)?;
+        tooltip = format!("{tooltip} — {label}");
+    }
+    if !lines.is_empty() {
+        menu.append(&separator()?)?;
+    }
+
+    menu.append(&MenuItem::with_id(
         app,
         "speak_selection",
         &strings.speak_selection,
         true,
         None::<&str>,
-    )?;
-    let stop_i = MenuItem::with_id(app, "stop", &strings.stop, inputs.busy, None::<&str>)?;
-    let menu = Menu::with_items(
+    )?)?;
+    menu.append(&MenuItem::with_id(
         app,
-        &[
-            &version_i,
-            &separator()?,
-            &speak_i,
-            &stop_i,
-            &separator()?,
-            &settings_i,
-            &separator()?,
-            &quit_i,
-        ],
-    )?;
-
-    // The menu starts with [version, separator, ...]; slot the warnings in
-    // right below the version line so they're the first actionable thing seen.
-    let mut tooltip = version_label;
-    let lines = warning_lines(inputs, &strings);
-    for (at, (id, label)) in lines.iter().enumerate() {
-        let item = MenuItem::with_id(app, *id, label, true, None::<&str>)?;
-        menu.insert(&item, 2 + at)?;
-        tooltip = format!("{tooltip} — {label}");
+        "stop",
+        &strings.stop,
+        inputs.busy,
+        None::<&str>,
+    )?)?;
+    if let Some(voice) = &inputs.voice {
+        menu.append(&voice_submenu(app, voice)?)?;
+        let read_as_english = &voice.read_as_english;
+        menu.append(&CheckMenuItem::with_id(
+            app,
+            "read_as_english",
+            &read_as_english.label,
+            read_as_english.enabled,
+            read_as_english.ticked,
+            None::<&str>,
+        )?)?;
     }
-    if !lines.is_empty() {
-        menu.insert(&separator()?, 2 + lines.len())?;
-    }
+    menu.append(&separator()?)?;
+    menu.append(&MenuItem::with_id(
+        app,
+        "settings",
+        &strings.settings,
+        true,
+        settings_accelerator,
+    )?)?;
+    menu.append(&separator()?)?;
+    menu.append(&MenuItem::with_id(
+        app,
+        "quit",
+        &strings.quit,
+        true,
+        quit_accelerator,
+    )?)?;
 
     Ok((menu, tooltip))
+}
+
+fn voice_submenu(app: &AppHandle, menu: &VoiceMenu) -> tauri::Result<Submenu<tauri::Wry>> {
+    let choices = menu.blend.is_some() || !menu.languages.is_empty();
+    let submenu = Submenu::with_id(app, "voice", &menu.title, choices)?;
+    if let Some(blend) = &menu.blend {
+        // Disabled: it says what is in use, and choosing a voice replaces it.
+        submenu.append(&CheckMenuItem::with_id(
+            app,
+            "voice_blend",
+            blend,
+            false,
+            true,
+            None::<&str>,
+        )?)?;
+        submenu.append(&PredefinedMenuItem::separator(app)?)?;
+    }
+    let item = |voice: &VoiceItem| {
+        CheckMenuItem::with_id(
+            app,
+            format!("voice:{}", voice.id),
+            &voice.name,
+            true,
+            voice.ticked,
+            None::<&str>,
+        )
+    };
+    for (i, group) in menu.languages.iter().enumerate() {
+        if menu.nested() {
+            let language =
+                Submenu::with_id(app, format!("voice_language:{i}"), &group.heading, true)?;
+            for voice in &group.voices {
+                language.append(&item(voice)?)?;
+            }
+            submenu.append(&language)?;
+        } else {
+            submenu.append(&MenuItem::with_id(
+                app,
+                format!("voice_heading:{i}"),
+                &group.heading,
+                false,
+                None::<&str>,
+            )?)?;
+            for voice in &group.voices {
+                submenu.append(&item(voice)?)?;
+            }
+        }
+    }
+    Ok(submenu)
+}
+
+/// What a click on the Voice submenu or Read as English changes.
+#[derive(Debug, PartialEq, Eq)]
+enum VoiceChange {
+    Voice(String),
+    /// The reading language, as `change_tts_language_setting` takes it.
+    Language(&'static str),
+}
+
+/// The setting a click on menu item `id` changes, or `None` when it changes
+/// nothing: the voice already in use, or an item outside the voice menu.
+fn voice_change(id: &str, settings: &AppSettings) -> Option<VoiceChange> {
+    if id == "read_as_english" {
+        return Some(VoiceChange::Language(match settings.tts_language {
+            ReadingLanguage::English => "voice",
+            ReadingLanguage::Voice => "en",
+        }));
+    }
+    let voice = id.strip_prefix("voice:")?;
+    (voice != settings.tts_voice).then(|| VoiceChange::Voice(voice.to_string()))
+}
+
+/// Applies a click on the Voice submenu or Read as English as Settings would,
+/// then rebuilds the menu from the settings, so every tick shows what is
+/// stored whatever the click did to it.
+pub fn voice_menu_clicked(app: &AppHandle, id: &str) {
+    if id != "read_as_english" && !id.starts_with("voice:") {
+        return;
+    }
+    if let Some(change) = voice_change(id, &settings::get_settings(app)) {
+        let (setting, value, changed) = match change {
+            VoiceChange::Voice(voice) => (
+                "tts_voice",
+                voice.clone(),
+                crate::shortcut::change_tts_voice_setting(app.clone(), voice),
+            ),
+            VoiceChange::Language(language) => (
+                "tts_language",
+                language.to_string(),
+                crate::shortcut::change_tts_language_setting(app.clone(), language.to_string()),
+            ),
+        };
+        match changed {
+            Ok(()) => {
+                info!("Changed {setting} to {value} from the tray");
+                let change = serde_json::json!({ "setting": setting, "value": value });
+                if let Err(e) = app.emit("settings-changed", change) {
+                    warn!("Failed to report the {setting} change: {e}");
+                }
+                // No Settings page is in sight to say why it cannot read.
+                crate::actions::show_if_unreadable(app);
+            }
+            Err(e) => error!("Failed to change {setting} from the tray: {e}"),
+        }
+    }
+    rebuild_tray_menu(app);
 }
 
 pub fn set_tray_visibility(app: &AppHandle, visible: bool) {
@@ -610,18 +981,347 @@ pub fn recreate_tray_icon(app: &AppHandle) {
 #[cfg(test)]
 mod tests {
     use super::{
-        desired, get_icon_path, load_tray_icon, plasma_panel_theme, warning_lines, AppTheme,
-        MenuInputs, TrayIconState,
+        desired, forget_applied_menu, get_icon_path, load_tray_icon, plasma_panel_theme, stale,
+        voice_change, voice_menu, warning_lines, AppTheme, MenuInputs, TrayIconState, TrayState,
+        VoiceChange, VoiceMenu,
     };
     use crate::overlay::{Notice, OverlayView};
-    use crate::tray_i18n::{get_tray_translations, TRANSLATIONS};
+    use crate::settings::{self, AppSettings, ReadingLanguage, TtsBackend};
+    use crate::tray_i18n::{get_tray_translations, TrayStrings, TRANSLATIONS};
+    use crate::tts::catalog::{self, ModelFileKind};
+    use crate::tts::voice::VoiceSpec;
 
     fn inputs(busy: bool) -> MenuInputs {
         MenuInputs {
             busy,
             secure_input: false,
-            read_failed: false,
+            cannot_read: false,
             locale: "en".to_string(),
+            voice: None,
+        }
+    }
+
+    fn english() -> TrayStrings {
+        get_tray_translations(Some("en".into()))
+    }
+
+    fn local(voice: &str, language: ReadingLanguage) -> AppSettings {
+        AppSettings {
+            tts_backend: TtsBackend::Local,
+            tts_voice: voice.into(),
+            tts_language: language,
+            ..settings::get_default_settings()
+        }
+    }
+
+    fn installed(ids: &[&str]) -> Vec<String> {
+        ids.iter().map(|id| id.to_string()).collect()
+    }
+
+    fn menu(voice: &str, language: ReadingLanguage, ids: &[&str]) -> VoiceMenu {
+        voice_menu(&local(voice, language), &installed(ids), &english()).unwrap()
+    }
+
+    /// Each heading with its voices, the ticked ones marked.
+    fn listed(menu: &VoiceMenu) -> Vec<(String, Vec<String>)> {
+        menu.languages
+            .iter()
+            .map(|group| {
+                let voices = group
+                    .voices
+                    .iter()
+                    .map(|voice| format!("{}{}", voice.name, if voice.ticked { " ✓" } else { "" }))
+                    .collect();
+                (group.heading.clone(), voices)
+            })
+            .collect()
+    }
+
+    #[test]
+    fn the_server_gets_no_voice_menu() {
+        let settings = AppSettings {
+            tts_backend: TtsBackend::Http,
+            ..local("af_alloy", ReadingLanguage::Voice)
+        };
+        assert_eq!(
+            voice_menu(&settings, &installed(&["af_alloy"]), &english()),
+            None
+        );
+    }
+
+    #[test]
+    fn installed_voices_are_listed_as_the_picker_lists_them() {
+        let menu = menu(
+            "bm_lewis",
+            ReadingLanguage::Voice,
+            &[
+                "pf_dora",
+                "zf_xiaobei",
+                "my_voice",
+                "jf_alpha",
+                "em_alex",
+                "bm_lewis",
+                "bf_emma",
+                "am_adam",
+                "bm_george",
+                "af_alloy",
+                "ef_dora",
+            ],
+        );
+        let own = |heading: &str, voices: &[&str]| {
+            (
+                heading.to_string(),
+                voices.iter().map(|v| v.to_string()).collect::<Vec<_>>(),
+            )
+        };
+        assert_eq!(
+            listed(&menu),
+            [
+                own("British English", &["Emma", "George", "Lewis ✓"]),
+                own("American English", &["Adam", "Alloy"]),
+                own("Japanese", &["Alpha"]),
+                own("Mandarin Chinese", &["Xiaobei"]),
+                own("Spanish", &["Alex", "Dora"]),
+                own("Brazilian Portuguese", &["Dora"]),
+                own("Other", &["my_voice"]),
+            ]
+        );
+        assert_eq!(menu.blend, None);
+        assert_eq!(menu.title, "Voice: Lewis");
+        assert!(menu.nested(), "seven headings");
+    }
+
+    #[test]
+    fn the_submenu_names_the_voice_in_use() {
+        let title = |voice: &str, ids: &[&str]| menu(voice, ReadingLanguage::Voice, ids).title;
+        assert_eq!(title("bf_emma", &["bf_emma"]), "Voice: Emma");
+        assert_eq!(
+            title("ef_dora", &["ef_dora", "pf_dora"]),
+            "Voice: Dora (Spanish)"
+        );
+        assert_eq!(title("ef_dora", &["ef_dora"]), "Voice: Dora");
+        assert_eq!(title("bf_alice", &[]), "Voice: Alice");
+        assert_eq!(
+            title("bm_lewis(70)+bm_george(30)", &["bm_lewis"]),
+            "Voice: Blend"
+        );
+        assert_eq!(title("not a voice", &[]), "Voice: not a voice");
+
+        // Read as English shows only where it changes what is heard.
+        let titled = |voice: &str, language| menu(voice, language, &["ef_dora", "bf_emma"]).title;
+        assert_eq!(
+            titled("ef_dora", ReadingLanguage::English),
+            "Voice: Dora, as English"
+        );
+        assert_eq!(titled("ef_dora", ReadingLanguage::Voice), "Voice: Dora");
+        assert_eq!(titled("bf_emma", ReadingLanguage::English), "Voice: Emma");
+        assert_eq!(
+            titled("ef_dora(70)+bf_emma(30)", ReadingLanguage::English),
+            "Voice: Blend, as English"
+        );
+        assert_eq!(
+            titled("bf_emma(70)+ef_dora(30)", ReadingLanguage::English),
+            "Voice: Blend"
+        );
+        assert_eq!(
+            titled("ef_dora(70)+bf_emma(30)", ReadingLanguage::Voice),
+            "Voice: Blend"
+        );
+    }
+
+    #[test]
+    fn a_click_rebuilds_the_menu_even_when_nothing_it_shows_changed() {
+        let state = TrayState::new();
+        let mut inner = state.lock();
+        let shown = desired(
+            AppTheme::Dark,
+            TrayIconState::Idle,
+            MenuInputs {
+                voice: Some(menu(
+                    "bf_emma",
+                    ReadingLanguage::Voice,
+                    &["bf_emma", "bm_lewis"],
+                )),
+                ..inputs(false)
+            },
+        );
+        inner.applied_icon = Some(shown.icon_path);
+        inner.applied_menu = Some(shown.menu.clone());
+        // Re-choosing Emma changes no setting, so the menu built after it is
+        // the one shown; only the forgotten menu makes the apply rebuild it,
+        // putting back the tick the click took away.
+        assert_eq!(stale(&inner, &shown), (false, false));
+        forget_applied_menu(&mut inner);
+        assert_eq!(stale(&inner, &shown), (false, true));
+    }
+
+    #[test]
+    fn a_blend_is_one_line_and_ticks_no_voice() {
+        let menu = menu(
+            "bm_lewis(70)+bm_george(30)",
+            ReadingLanguage::Voice,
+            &["bm_lewis", "bm_george"],
+        );
+        assert_eq!(menu.blend.as_deref(), Some("Blend: Lewis 70% + George 30%"));
+        assert!(menu
+            .languages
+            .iter()
+            .flat_map(|group| &group.voices)
+            .all(|voice| !voice.ticked));
+        // A voice that is not installed ticks nothing either.
+        let menu = self::menu("bf_alice", ReadingLanguage::Voice, &["bm_lewis"]);
+        assert_eq!(
+            listed(&menu),
+            [("British English".to_string(), vec!["Lewis".to_string()])]
+        );
+    }
+
+    /// Shared with `src/lib/utils/voiceName.test.ts`, so the tray and
+    /// Settings word a blend alike.
+    const BLEND_LABELS: &str = include_str!("tts/fixtures/blend-labels.tsv");
+
+    #[test]
+    fn a_blend_reads_as_settings_words_it() {
+        let every_voice: Vec<String> = catalog::all(std::path::Path::new("/models"))
+            .into_iter()
+            .filter(|file| file.kind == ModelFileKind::Voice)
+            .map(|file| file.id)
+            .collect();
+        for line in BLEND_LABELS.lines().filter(|line| !line.starts_with('#')) {
+            let [spec, shares, voices] = line.split('\t').collect::<Vec<_>>()[..] else {
+                panic!("a row needs three columns: {line}");
+            };
+            let sent: Vec<String> = VoiceSpec::parse(spec)
+                .unwrap()
+                .shares()
+                .map(|(id, share)| {
+                    let json = serde_json::to_string(&share).unwrap();
+                    // As `blend_percents` reads a share.
+                    assert_eq!(
+                        json.parse::<f64>(),
+                        share.to_string().parse::<f64>(),
+                        "{spec}"
+                    );
+                    format!("{id} {json}")
+                })
+                .collect();
+            assert_eq!(
+                sent.join(", "),
+                shares,
+                "{spec}: what the backend sends Settings"
+            );
+            let menu = voice_menu(
+                &local(spec, ReadingLanguage::Voice),
+                &every_voice,
+                &english(),
+            )
+            .unwrap();
+            assert_eq!(menu.blend, Some(format!("Blend: {voices}")), "{spec}");
+        }
+    }
+
+    #[test]
+    fn read_as_english_is_greyed_for_an_english_voice() {
+        let ids = ["bf_emma", "ef_dora", "pf_dora"];
+        for (voice, enabled) in [
+            ("bf_emma", false),
+            ("af_alloy", false),
+            ("my_voice", false),
+            ("ef_dora", true),
+            ("ef_dora+bf_emma", true),
+            ("bf_emma+ef_dora", false),
+        ] {
+            for language in [ReadingLanguage::Voice, ReadingLanguage::English] {
+                let tick = menu(voice, language, &ids).read_as_english;
+                assert_eq!(tick.label, "Read as English");
+                assert_eq!(tick.enabled, enabled, "{voice}");
+                assert_eq!(tick.ticked, language == ReadingLanguage::English, "{voice}");
+            }
+        }
+    }
+
+    #[test]
+    fn three_languages_get_a_submenu_each() {
+        let nested = |ids: &[&str]| menu("bf_emma", ReadingLanguage::Voice, ids).nested();
+        assert!(!nested(&["bf_emma", "bm_lewis"]), "one heading");
+        assert!(!nested(&["bf_emma", "af_alloy"]), "two headings");
+        // British and American English are separate headings, and so is Other.
+        assert!(
+            nested(&["bf_emma", "af_alloy", "ef_dora"]),
+            "three headings"
+        );
+        assert!(nested(&["bf_emma", "af_alloy", "my_voice"]), "Other counts");
+        // However many voices there are.
+        let every_voice: Vec<String> = catalog::all(std::path::Path::new("/models"))
+            .into_iter()
+            .filter(|file| file.kind == ModelFileKind::Voice)
+            .map(|file| file.id)
+            .collect();
+        let english: Vec<&str> = every_voice
+            .iter()
+            .map(String::as_str)
+            .filter(|id| id.starts_with('a') || id.starts_with('b'))
+            .collect();
+        assert_eq!(english.len(), 28);
+        assert!(!nested(&english), "28 voices in two languages");
+        let all: Vec<&str> = every_voice.iter().map(String::as_str).collect();
+        let menu = menu("ef_dora", ReadingLanguage::Voice, &all);
+        assert!(menu.nested());
+        assert_eq!(menu.languages.len(), 9);
+        // The voice in use is ticked inside its language's submenu.
+        let ticked: Vec<(String, String)> = listed(&menu)
+            .into_iter()
+            .flat_map(|(heading, voices)| {
+                voices
+                    .into_iter()
+                    .map(move |voice| (heading.clone(), voice))
+            })
+            .filter(|(_, voice)| voice.ends_with('✓'))
+            .collect();
+        assert_eq!(ticked, [("Spanish".to_string(), "Dora ✓".to_string())]);
+    }
+
+    #[test]
+    fn a_click_changes_only_what_differs_from_the_settings() {
+        let settings = local("bf_emma", ReadingLanguage::Voice);
+        // The voice in use: nothing to write; the rebuilt menu ticks it again.
+        assert_eq!(voice_change("voice:bf_emma", &settings), None);
+        assert!(
+            listed(&menu("bf_emma", ReadingLanguage::Voice, &["bf_emma"]))[0].1[0].ends_with('✓')
+        );
+        assert_eq!(
+            voice_change("voice:bm_lewis", &settings),
+            Some(VoiceChange::Voice("bm_lewis".into()))
+        );
+        assert_eq!(
+            voice_change("read_as_english", &settings),
+            Some(VoiceChange::Language("en"))
+        );
+        assert_eq!(
+            voice_change(
+                "read_as_english",
+                &local("ef_dora", ReadingLanguage::English)
+            ),
+            Some(VoiceChange::Language("voice"))
+        );
+        for id in [
+            "voice_blend",
+            "voice_heading:0",
+            "voice",
+            "settings",
+            "voices:bf_emma",
+        ] {
+            assert_eq!(voice_change(id, &settings), None, "{id}");
+        }
+        // The codes are the ones the setting stores and its command takes.
+        for (code, language) in [
+            ("en", ReadingLanguage::English),
+            ("voice", ReadingLanguage::Voice),
+        ] {
+            assert_eq!(
+                serde_json::from_value::<ReadingLanguage>(code.into()).unwrap(),
+                language
+            );
         }
     }
 
@@ -629,7 +1329,7 @@ mod tests {
     fn shown(secure_input: bool, notice: &Notice) -> (&'static str, Vec<&'static str>) {
         let menu = MenuInputs {
             secure_input,
-            read_failed: notice.is_full(),
+            cannot_read: notice.is_full(),
             ..inputs(false)
         };
         let lines = warning_lines(&menu, &get_tray_translations(Some("en".into())));
@@ -677,7 +1377,7 @@ mod tests {
                     expected.push("secure_input_warning");
                 }
                 if notice.is_full() {
-                    expected.push("read_failed");
+                    expected.push("cannot_read");
                 }
                 let badge = secure_input || notice.is_full();
                 assert_eq!(
@@ -698,7 +1398,7 @@ mod tests {
     fn the_secure_input_line_comes_first_as_in_settings() {
         let menu = MenuInputs {
             secure_input: true,
-            read_failed: true,
+            cannot_read: true,
             ..inputs(false)
         };
         let lines = warning_lines(&menu, &get_tray_translations(Some("en".into())));
@@ -709,23 +1409,23 @@ mod tests {
                     "secure_input_warning",
                     "⚠ Shortcuts blocked by Secure Input".to_string()
                 ),
-                ("read_failed", "⚠ The last read failed".to_string()),
+                ("cannot_read", "⚠ Mouthy can't read right now".to_string()),
             ]
         );
     }
 
     #[test]
-    fn every_locale_names_a_failed_read_in_the_tray() {
+    fn every_locale_has_the_cannot_read_line() {
         let menu = MenuInputs {
-            read_failed: true,
+            cannot_read: true,
             ..inputs(false)
         };
         for (locale, strings) in TRANSLATIONS.iter() {
             // build.rs writes "" for a key a locale lacks.
-            assert!(!strings.read_failed.is_empty(), "{locale}");
+            assert!(!strings.cannot_read.is_empty(), "{locale}");
             assert_eq!(
                 warning_lines(&menu, strings),
-                [("read_failed", strings.read_failed.clone())],
+                [("cannot_read", strings.cannot_read.clone())],
                 "{locale}"
             );
         }
@@ -734,7 +1434,7 @@ mod tests {
     #[test]
     fn speaking_keeps_its_icon_over_a_notice() {
         let menu = MenuInputs {
-            read_failed: true,
+            cannot_read: true,
             ..inputs(true)
         };
         assert_eq!(

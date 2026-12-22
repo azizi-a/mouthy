@@ -4,7 +4,8 @@
 //! frontend locale files (src/i18n/locales/*/translation.json).
 //!
 //! The English translation.json is the single source of truth:
-//! - TrayStrings struct fields are derived from the English "tray" keys
+//! - TrayStrings struct fields are derived from the English "tray" keys, and
+//!   from the Settings strings the tray shares (`SHARED_TRAY_STRINGS` in build.rs)
 //! - All languages are auto-discovered from the locales directory
 //!
 //! To add a new tray menu item:
@@ -21,6 +22,7 @@ include!(concat!(env!("OUT_DIR"), "/tray_translations.rs"));
 /// Get localized tray menu strings based on the system locale.
 ///
 /// Lookup order: exact locale → Chinese script/region fallback → language code → English.
+/// A string the locale lacks is English.
 pub fn get_tray_translations(locale: Option<String>) -> TrayStrings {
     let normalized = locale
         .as_deref()
@@ -34,11 +36,14 @@ pub fn get_tray_translations(locale: Option<String>) -> TrayStrings {
         .find_map(|(code, strings)| code.eq_ignore_ascii_case(&normalized).then_some(strings));
     let fallback = chinese_locale_fallback(&normalized).unwrap_or(language);
 
+    let english = TRANSLATIONS
+        .get("en")
+        .expect("English translations must exist");
     exact_match
         .or_else(|| TRANSLATIONS.get(fallback))
-        .or_else(|| TRANSLATIONS.get("en"))
-        .cloned()
-        .expect("English translations must exist")
+        .unwrap_or(english)
+        .clone()
+        .or(english)
 }
 
 /// `zh-TW` (Traditional) or `zh` (Simplified) for a lowercase, hyphenated `zh`
@@ -62,6 +67,16 @@ fn chinese_locale_fallback(locale: &str) -> Option<&'static str> {
 #[cfg(test)]
 mod tests {
     use super::{get_tray_translations, TRANSLATIONS};
+
+    #[test]
+    fn every_locale_has_every_tray_string() {
+        // build.rs writes "" for a key a locale lacks.
+        for (locale, strings) in TRANSLATIONS.iter() {
+            for (field, text) in strings.all() {
+                assert!(!text.is_empty(), "{locale} lacks {field}");
+            }
+        }
+    }
 
     #[test]
     fn resolves_locale_fallbacks() {
