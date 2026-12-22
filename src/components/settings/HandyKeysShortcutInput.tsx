@@ -320,7 +320,7 @@ export const HandyKeysShortcutInput: React.FC<HandyKeysShortcutInputProps> = ({
     >
       <div className="flex items-center space-x-1">
         {isRecording ? (
-          <div ref={shortcutRef} className="flex items-center gap-2">
+          <div ref={shortcutRef} className="flex items-center gap-2 p-1">
             {isOnlyModifiers(bindingKeys(currentKeys)) && (
               <span className="text-xs text-ink-2">
                 {t("settings.general.shortcut.addKey")}

@@ -259,7 +259,7 @@ export const GlobalShortcutInput: React.FC<GlobalShortcutInputProps> = ({
         {editingShortcutId === shortcutId ? (
           <div
             ref={(ref) => setShortcutRef(shortcutId, ref)}
-            className="flex items-center gap-2"
+            className="flex items-center gap-2 p-1"
           >
             {isOnlyModifiers(recordedKeys) && (
               <span className="text-xs text-ink-2">
