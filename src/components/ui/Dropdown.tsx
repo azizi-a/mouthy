@@ -1,6 +1,13 @@
-import React, { useEffect, useLayoutEffect, useRef, useState } from "react";
+import React, {
+  useCallback,
+  useEffect,
+  useId,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from "react";
 import { useTranslation } from "react-i18next";
-import { isComposingKeyEvent } from "@/lib/utils/keyboard";
+import { useEscapeLayer } from "@/hooks/useEscapeLayer";
 
 export interface DropdownOption {
   value: string;
@@ -22,6 +29,24 @@ interface DropdownProps {
 
 const GAP = 4;
 const EDGE = 8;
+/** About fifteen rows; a longer list scrolls. */
+const MAX_HEIGHT = 225;
+
+/** The visible box a menu must fit in: its scroll area, within the window. */
+const visibleBounds = (el: HTMLElement) => {
+  let top = 0;
+  let bottom = window.innerHeight;
+  for (let p = el.parentElement; p; p = p.parentElement) {
+    const { overflowY } = getComputedStyle(p);
+    if (overflowY === "auto" || overflowY === "scroll") {
+      const box = p.getBoundingClientRect();
+      top = Math.max(top, box.top);
+      bottom = Math.min(bottom, box.bottom);
+      break;
+    }
+  }
+  return { top, bottom };
+};
 
 export const Dropdown: React.FC<DropdownProps> = ({
   options,
@@ -34,8 +59,10 @@ export const Dropdown: React.FC<DropdownProps> = ({
   onOpen,
 }) => {
   const { t } = useTranslation();
+  const menuId = useId();
   const [isOpen, setIsOpen] = useState(false);
   const [above, setAbove] = useState(false);
+  const [maxHeight, setMaxHeight] = useState(MAX_HEIGHT);
   const dropdownRef = useRef<HTMLDivElement>(null);
   const triggerRef = useRef<HTMLButtonElement>(null);
   const menuRef = useRef<HTMLDivElement>(null);
@@ -53,17 +80,37 @@ export const Dropdown: React.FC<DropdownProps> = ({
     return () => document.removeEventListener("mousedown", handleClickOutside);
   }, []);
 
-  // Opens upward when the window has no room below and more above, so the
-  // last menu on a page stays inside the window.
-  useLayoutEffect(() => {
+  // Opens upward when its scroll area has no room below and more above, so
+  // the last menu on a page stays in view.
+  const place = useCallback(() => {
     const trigger = triggerRef.current;
     const menu = menuRef.current;
-    if (!isOpen || !trigger || !menu) return;
+    if (!trigger || !menu) return;
     const box = trigger.getBoundingClientRect();
-    const roomBelow = window.innerHeight - box.bottom - EDGE;
-    const roomAbove = box.top - EDGE;
-    setAbove(menu.offsetHeight + GAP > roomBelow && roomAbove > roomBelow);
-  }, [isOpen]);
+    const bounds = visibleBounds(trigger);
+    const roomBelow = bounds.bottom - box.bottom - EDGE;
+    const roomAbove = box.top - bounds.top - EDGE;
+    const needed = Math.min(menu.scrollHeight, MAX_HEIGHT) + GAP;
+    const up = needed > roomBelow && roomAbove > roomBelow;
+    setAbove(up);
+    // Where neither side has room, the list shortens and scrolls.
+    setMaxHeight(Math.min(MAX_HEIGHT, (up ? roomAbove : roomBelow) - GAP));
+  }, []);
+
+  useLayoutEffect(() => {
+    if (isOpen) place();
+  }, [isOpen, place]);
+
+  useEffect(() => {
+    if (!isOpen) return;
+    window.addEventListener("resize", place);
+    return () => window.removeEventListener("resize", place);
+  }, [isOpen, place]);
+
+  useEscapeLayer(isOpen && !disabled, () => {
+    setIsOpen(false);
+    triggerRef.current?.focus();
+  });
 
   const selectedOption = options.find(
     (option) => option.value === selectedValue,
@@ -80,26 +127,8 @@ export const Dropdown: React.FC<DropdownProps> = ({
     setIsOpen(!isOpen);
   };
 
-  const handleKeyDown = (event: React.KeyboardEvent<HTMLDivElement>) => {
-    if (
-      event.key !== "Escape" ||
-      !isOpen ||
-      disabled ||
-      isComposingKeyEvent(event.nativeEvent)
-    )
-      return;
-    event.preventDefault();
-    event.stopPropagation();
-    setIsOpen(false);
-    triggerRef.current?.focus();
-  };
-
   return (
-    <div
-      className={`relative ${className}`}
-      ref={dropdownRef}
-      onKeyDown={handleKeyDown}
-    >
+    <div className={`relative ${className}`} ref={dropdownRef}>
       <button
         type="button"
         ref={triggerRef}
@@ -110,7 +139,11 @@ export const Dropdown: React.FC<DropdownProps> = ({
         }`}
         onClick={handleToggle}
         disabled={disabled}
+        // WebKit focuses a clicked button only when it has a tabindex.
+        tabIndex={0}
+        aria-haspopup="listbox"
         aria-expanded={isOpen}
+        aria-controls={isOpen ? menuId : undefined}
       >
         <span className="truncate">{selectedOption?.label || placeholder}</span>
         <svg
@@ -130,7 +163,10 @@ export const Dropdown: React.FC<DropdownProps> = ({
       {isOpen && !disabled && (
         <div
           ref={menuRef}
-          className={`absolute ${above ? "bottom-full mb-1" : "top-full mt-1"} bg-background border border-line rounded-lg shadow-lg z-50 max-h-60 overflow-y-auto p-1 ${
+          id={menuId}
+          role="listbox"
+          style={{ maxHeight }}
+          className={`absolute ${above ? "bottom-full mb-1" : "top-full mt-1"} bg-background border border-line rounded-lg shadow-lg z-50 overflow-y-auto p-1 ${
             menuClassName ?? "left-0 right-0"
           }`}
         >
@@ -145,6 +181,8 @@ export const Dropdown: React.FC<DropdownProps> = ({
                 <button
                   key={option.value}
                   type="button"
+                  role="option"
+                  aria-selected={isChosen}
                   className={`flex w-full items-center gap-2 rounded-md px-2 text-sm text-start transition-colors duration-150 ${
                     option.description ? "py-2" : "py-1.5"
                   } ${isChosen ? "bg-logo-primary/15" : "hover:bg-wash"} ${

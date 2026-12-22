@@ -17,6 +17,8 @@ export const InfoTooltip: React.FC<InfoTooltipProps> = ({
     <Tooltip text={text} placement={placement} showOnPress>
       <button
         type="button"
+        // WebKit focuses a clicked button only when it has a tabindex.
+        tabIndex={0}
         aria-label={t("common.moreInformation")}
         className="grid cursor-help text-ink-3 transition-colors duration-200 hover:text-logo-primary"
       >

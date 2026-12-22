@@ -6,7 +6,7 @@ import React, {
   useState,
 } from "react";
 import { createPortal } from "react-dom";
-import { isComposingKeyEvent } from "@/lib/utils/keyboard";
+import { useEscapeLayer } from "@/hooks/useEscapeLayer";
 
 interface TooltipProps {
   text: React.ReactNode;
@@ -61,26 +61,19 @@ export const Tooltip: React.FC<TooltipProps> = ({
     setPlace(null);
   };
 
-  const handleKeyDown = (event: React.KeyboardEvent<HTMLSpanElement>) => {
-    if (
-      event.key !== "Escape" ||
-      !open ||
-      event.defaultPrevented ||
-      isComposingKeyEvent(event.nativeEvent)
-    )
-      return;
-    event.preventDefault();
-    event.stopPropagation();
-    hide();
-  };
+  useEscapeLayer(open, hide);
 
   useEffect(() => () => window.clearTimeout(timer.current), []);
 
-  // Anything scrolling moves the element out from under its tooltip.
+  // Anything scrolling or resizing moves the element out from under its tooltip.
   useEffect(() => {
     if (!open) return;
     window.addEventListener("scroll", hide, true);
-    return () => window.removeEventListener("scroll", hide, true);
+    window.addEventListener("resize", hide);
+    return () => {
+      window.removeEventListener("scroll", hide, true);
+      window.removeEventListener("resize", hide);
+    };
   }, [open]);
 
   useLayoutEffect(() => {
@@ -121,7 +114,6 @@ export const Tooltip: React.FC<TooltipProps> = ({
       onPointerDown={() => (showOnPress ? show(true) : hide())}
       onFocus={(e) => e.target.matches(":focus-visible") && show(true)}
       onBlur={hide}
-      onKeyDown={handleKeyDown}
     >
       {React.cloneElement(children, {
         "aria-describedby": open ? id : undefined,
