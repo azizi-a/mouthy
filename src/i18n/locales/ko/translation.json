@@ -4,7 +4,8 @@
     "quit": "종료",
     "speakSelection": "Speak Selection",
     "stop": "Stop",
-    "secureInputWarning": "⚠ Secure Input으로 단축키가 차단됨"
+    "secureInputWarning": "⚠ Secure Input으로 단축키가 차단됨",
+    "readFailed": "⚠ The last read failed"
   },
   "sidebar": {
     "general": "일반",
@@ -407,11 +408,16 @@
   "overlay": {
     "speaking": "Speaking…",
     "nothingSelected": "Nothing selected",
+    "nothingToSpeak": "Nothing to speak",
     "clipboardEmpty": "Clipboard is empty",
     "clipboardSecret": "Clipboard holds a secret and was not read",
-    "error": "Speech failed",
+    "dismiss": "Dismiss"
+  },
+  "notices": {
+    "speechFailed": "Speech failed",
     "modelMissing": "Offline voice files are missing",
     "openSettings": "Open Settings",
+    "openModels": "Open Models",
     "dismiss": "Dismiss"
   },
   "secureInput": {

@@ -3,17 +3,8 @@ import { X } from "lucide-react";
 import React, { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import "./SpeakingOverlay.css";
-import { commands } from "@/bindings";
+import { commands, type OverlayView } from "@/bindings";
 import { syncLanguageFromSettings } from "@/i18n";
-
-// Mirrors `OverlayView` in overlay.rs.
-type OverlayView =
-  | { kind: "speaking" }
-  | { kind: "nothing-selected" }
-  | { kind: "clipboard-empty" }
-  | { kind: "clipboard-secret" }
-  | { kind: "error"; message: string }
-  | { kind: "model-missing" };
 
 const SpeakingOverlay: React.FC = () => {
   const { t } = useTranslation();
@@ -44,15 +35,22 @@ const SpeakingOverlay: React.FC = () => {
 
   const message =
     view.kind === "error"
-      ? `${t("overlay.error")}: ${view.message}`
+      ? `${t("notices.speechFailed")}: ${view.message}`
       : view.kind === "model-missing"
-        ? t("overlay.modelMissing")
+        ? t("notices.modelMissing")
         : view.kind === "clipboard-empty"
           ? t("overlay.clipboardEmpty")
           : view.kind === "clipboard-secret"
             ? t("overlay.clipboardSecret")
-            : t("overlay.nothingSelected");
-  const opensSettings = view.kind === "error" || view.kind === "model-missing";
+            : view.kind === "nothing-to-speak"
+              ? t("overlay.nothingToSpeak")
+              : t("overlay.nothingSelected");
+  const failed = view.kind === "error" || view.kind === "model-missing";
+  const dismiss = () => {
+    commands.stopSpeaking();
+    // Also the notice Settings and the tray show for the same failure.
+    if (failed) commands.dismissNotice(view);
+  };
   const openSettings = async () => {
     if (view.kind === "model-missing") {
       await emitTo("main", "show-section", "models");
@@ -76,9 +74,13 @@ const SpeakingOverlay: React.FC = () => {
         ) : (
           <span className="ov-text">{message}</span>
         )}
-        {opensSettings && (
+        {failed && (
           <button className="ov-button" onClick={openSettings}>
-            {t("overlay.openSettings")}
+            {t(
+              view.kind === "model-missing"
+                ? "notices.openModels"
+                : "notices.openSettings",
+            )}
           </button>
         )}
         <button
@@ -86,7 +88,7 @@ const SpeakingOverlay: React.FC = () => {
           aria-label={t(
             view.kind === "speaking" ? "tray.stop" : "overlay.dismiss",
           )}
-          onClick={() => commands.stopSpeaking()}
+          onClick={dismiss}
         >
           <X size={12} strokeWidth={2.5} />
         </button>

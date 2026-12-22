@@ -4,7 +4,8 @@
     "quit": "Çıkış",
     "speakSelection": "Speak Selection",
     "stop": "Stop",
-    "secureInputWarning": "⚠ Kısayollar Secure Input tarafından engelleniyor"
+    "secureInputWarning": "⚠ Kısayollar Secure Input tarafından engelleniyor",
+    "readFailed": "⚠ The last read failed"
   },
   "sidebar": {
     "general": "Genel",
@@ -407,11 +408,16 @@
   "overlay": {
     "speaking": "Speaking…",
     "nothingSelected": "Nothing selected",
+    "nothingToSpeak": "Nothing to speak",
     "clipboardEmpty": "Clipboard is empty",
     "clipboardSecret": "Clipboard holds a secret and was not read",
-    "error": "Speech failed",
+    "dismiss": "Dismiss"
+  },
+  "notices": {
+    "speechFailed": "Speech failed",
     "modelMissing": "Offline voice files are missing",
     "openSettings": "Open Settings",
+    "openModels": "Open Models",
     "dismiss": "Dismiss"
   },
   "secureInput": {

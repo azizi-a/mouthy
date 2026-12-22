@@ -276,6 +276,7 @@ pub(crate) fn files_changed(app: &AppHandle) {
     if let Err(e) = app.emit("model-files-changed", ()) {
         warn!("Failed to report a model file change: {e}");
     }
+    crate::actions::recheck_missing_files(app);
 }
 
 async fn run_download(

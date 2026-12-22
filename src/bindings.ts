@@ -241,6 +241,19 @@ async runKeyboardDiagnostic(durationSecs: number | null) : Promise<Result<Keyboa
     else return { status: "error", error: e  as any };
 }
 },
+/**
+ * The last failed read's notice, until it is dismissed or a read plays audio.
+ */
+async getNotice() : Promise<OverlayView | null> {
+    return await TAURI_INVOKE("get_notice");
+},
+/**
+ * Clears the notice if it is still the one Settings or the overlay showed,
+ * and hides the overlay if it still shows it.
+ */
+async dismissNotice(notice: OverlayView) : Promise<void> {
+    await TAURI_INVOKE("dismiss_notice", { notice });
+},
 async showMainWindowCommand() : Promise<Result<null, string>> {
     try {
     return { status: "ok", data: await TAURI_INVOKE("show_main_window_command") };
@@ -587,6 +600,27 @@ export type OverlayPosition = "top" | "bottom" | "center"
  * Which overlay to display: `Minimal` is the compact pill, `None` hides it.
  */
 export type OverlayStyle = "none" | "minimal"
+/**
+ * What the overlay shows, sent as the `show-overlay` payload. A read's
+ * failure is also kept as the notice.
+ */
+export type OverlayView = { kind: "speaking" } | { kind: "nothing-selected" } | 
+/**
+ * A file or voice preview with no speakable text.
+ */
+{ kind: "nothing-to-speak" } | 
+/**
+ * Asked to read the clipboard, but it has no text.
+ */
+{ kind: "clipboard-empty" } | 
+/**
+ * Asked to read the clipboard, but a password manager marked it secret.
+ */
+{ kind: "clipboard-secret" } | { kind: "error"; message: string } | 
+/**
+ * The local backend is selected but its model or voice file is not there.
+ */
+{ kind: "model-missing" }
 /**
  * The language the local voice reads text in. Stored as the code `--lang`
  * takes.

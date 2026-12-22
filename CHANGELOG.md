@@ -4,6 +4,10 @@ All notable changes to this project are documented here. The format follows [Kee
 
 ## Unreleased
 
+### Added
+
+- A read that fails stays in sight, even with the overlay off, until you dismiss it in Settings or on the overlay, or the next read plays (a voice preview does not count): Settings shows it in full at the top of every page, and the tray icon shows its warning badge and a line that opens Settings. When voice files are missing it offers Open Models, and goes by itself once they are downloaded. A failed preview shows under its voice instead, and a file with nothing to speak says "Nothing to speak" like an empty selection.
+
 ### Changed
 
 - English voices say a word by what it means in the sentence: "read" as "red" in "she read it" and "I read it yesterday" and as "reed" where nothing says past, "the live stream" and "where I live", "close the door" and "close by", and likewise use, present, record, object, wind, tear, wound and dove.

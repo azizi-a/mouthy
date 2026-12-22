@@ -4,7 +4,8 @@
     "quit": "Afsluiten",
     "speakSelection": "Speak Selection",
     "stop": "Stop",
-    "secureInputWarning": "⚠ Sneltoetsen geblokkeerd door Secure Input"
+    "secureInputWarning": "⚠ Sneltoetsen geblokkeerd door Secure Input",
+    "readFailed": "⚠ The last read failed"
   },
   "sidebar": {
     "general": "Algemeen",
@@ -407,11 +408,16 @@
   "overlay": {
     "speaking": "Speaking…",
     "nothingSelected": "Nothing selected",
+    "nothingToSpeak": "Nothing to speak",
     "clipboardEmpty": "Clipboard is empty",
     "clipboardSecret": "Clipboard holds a secret and was not read",
-    "error": "Speech failed",
+    "dismiss": "Dismiss"
+  },
+  "notices": {
+    "speechFailed": "Speech failed",
     "modelMissing": "Offline voice files are missing",
     "openSettings": "Open Settings",
+    "openModels": "Open Models",
     "dismiss": "Dismiss"
   },
   "secureInput": {
