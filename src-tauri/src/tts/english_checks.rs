@@ -83,11 +83,11 @@ const HETERONYMS: [(&str, &str, &str, &str); 30] = [
     ("She dove into the pool.", "dove", "dˈQv", "dˈOv"),
     ("Does he know?", "does", "dˈʌz", "dˈʌz"),
     ("I used to live here.", "used", "jˈuːst", "jˈust"),
-    ("I am used to the noise.", "used", "jˈuːzd", "jˈuzd"),
+    // "Accustomed" is said with an s, as in "used to live".
+    ("I am used to the noise.", "used", "jˈuːst", "jˈust"),
 ];
 
-/// `cargo test -- --ignored heteronyms --nocapture`: 26 of 30 in both dialects
-/// (lead the metal, a tear in a dress, a minute detail and a ship's bow are not).
+/// `cargo test -- --ignored heteronyms --nocapture`: all 30 in both dialects.
 #[test]
 #[ignore = "prints the heteronym table"]
 fn heteronyms_read_by_their_sense() {
@@ -109,7 +109,7 @@ fn heteronyms_read_by_their_sense() {
             );
         }
         println!("{name}: {right}/30");
-        assert!(right >= 26, "{name}: {right}/30");
+        assert!(right >= 30, "{name}: {right}/30");
     }
 }
 

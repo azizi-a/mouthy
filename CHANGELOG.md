@@ -10,6 +10,7 @@ All notable changes to this project are documented here. The format follows [Kee
 - English sounds closer to the readings Kokoro was trained on: American voices say the r in words such as first, word and server, and British voices drop it at the end of words such as after and error and say path, last and one as British speakers do.
 - A year in a date is read as a year ("twenty twenty-six").
 - The English voice preview says "This is how I sound reading your text aloud".
+- "Made of lead", "a tear in the sleeve", "minute details", "the ship's bow" and "used to the noise" are said in that sense.
 - Mouthy is about 12 MB smaller.
 
 ### Fixed
