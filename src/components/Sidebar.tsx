@@ -97,7 +97,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
               className={`flex gap-2 items-center p-2 w-full rounded-lg cursor-pointer transition-colors ${
                 isActive
                   ? "bg-logo-primary/10"
-                  : "hover:bg-line hover:opacity-100 opacity-85"
+                  : "hover:bg-wash hover:opacity-100 opacity-85"
               }`}
               onClick={() => onSectionChange(section.id)}
             >

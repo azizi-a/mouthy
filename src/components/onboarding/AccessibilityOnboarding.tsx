@@ -156,7 +156,7 @@ const AccessibilityOnboarding: React.FC<AccessibilityOnboardingProps> = ({
   if (isMacOS === null || (isMacOS && accessibility === "checking")) {
     return (
       <div className="h-screen w-full flex items-center justify-center">
-        <Loader2 className="w-8 h-8 animate-spin text-text/50" />
+        <Loader2 className="w-8 h-8 animate-spin text-ink-3" />
       </div>
     );
   }
@@ -206,7 +206,7 @@ const AccessibilityOnboarding: React.FC<AccessibilityOnboardingProps> = ({
                 {t("onboarding.permissions.accessibility.description")}
               </p>
               {accessibility === "waiting" ? (
-                <div className="flex items-center gap-2 text-text/50 text-sm">
+                <div className="flex items-center gap-2 text-ink-2 text-sm">
                   <Loader2 className="w-4 h-4 animate-spin" />
                   {t("onboarding.permissions.waiting")}
                 </div>
