@@ -247,8 +247,12 @@ async runKeyboardDiagnostic(durationSecs: number | null) : Promise<Result<Keyboa
 async getNotice() : Promise<OverlayView | null> {
     return await TAURI_INVOKE("get_notice");
 },
-async dismissNotice() : Promise<void> {
-    await TAURI_INVOKE("dismiss_notice");
+/**
+ * Clears the notice if it is still the one Settings or the overlay showed,
+ * and hides the overlay if it still shows it.
+ */
+async dismissNotice(notice: OverlayView) : Promise<void> {
+    await TAURI_INVOKE("dismiss_notice", { notice });
 },
 async showMainWindowCommand() : Promise<Result<null, string>> {
     try {
@@ -597,10 +601,14 @@ export type OverlayPosition = "top" | "bottom" | "center"
  */
 export type OverlayStyle = "none" | "minimal"
 /**
- * What the overlay shows, sent as the `show-overlay` payload. A failure is
- * also kept as the notice.
+ * What the overlay shows, sent as the `show-overlay` payload. A read's
+ * failure is also kept as the notice.
  */
 export type OverlayView = { kind: "speaking" } | { kind: "nothing-selected" } | 
+/**
+ * A file or voice preview with no speakable text.
+ */
+{ kind: "nothing-to-speak" } | 
 /**
  * Asked to read the clipboard, but it has no text.
  */

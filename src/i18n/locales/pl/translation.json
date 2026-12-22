@@ -408,6 +408,7 @@
   "overlay": {
     "speaking": "Speaking…",
     "nothingSelected": "Nothing selected",
+    "nothingToSpeak": "Nothing to speak",
     "clipboardEmpty": "Clipboard is empty",
     "clipboardSecret": "Clipboard holds a secret and was not read",
     "dismiss": "Dismiss"

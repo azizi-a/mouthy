@@ -179,13 +179,15 @@ impl Input {
         match self {
             Input::Selection => OverlayView::NothingSelected,
             Input::Clipboard => OverlayView::ClipboardEmpty,
-            Input::File => OverlayView::Error {
-                message: "The file had nothing to speak".into(),
-            },
-            Input::Preview => OverlayView::Error {
-                message: "The voice preview had nothing to speak".into(),
-            },
+            Input::File | Input::Preview => OverlayView::NothingToSpeak,
         }
+    }
+
+    /// A read, as against a voice preview, which may use another voice than
+    /// the reads: only a read's failure is kept as the notice, and only a
+    /// read's audio ends one.
+    fn is_read(self) -> bool {
+        self != Input::Preview
     }
 }
 
@@ -837,12 +839,7 @@ fn start_session_on_main(
         error!("Failed to start speech threads: {e}");
         session.stop.store(true, Ordering::SeqCst);
         let message = e.to_string();
-        overlay::show_overlay(
-            app,
-            OverlayView::Error {
-                message: message.clone(),
-            },
-        );
+        show_failure(app, session.input, message.clone());
         // A preview may have stopped the session that set it to speaking.
         tray::set_tray_state(app, TrayIconState::Idle);
         return Err(message);
@@ -913,12 +910,7 @@ fn end_session_on_main(app: &AppHandle, stop: &Arc<AtomicBool>, end: PlaybackEnd
             None
         }
         PlaybackEnd::Failed(message) => {
-            overlay::show_overlay(
-                app,
-                OverlayView::Error {
-                    message: message.clone(),
-                },
-            );
+            show_failure(app, input, message.clone());
             Some(message)
         }
     };
@@ -929,26 +921,75 @@ fn end_session_on_main(app: &AppHandle, stop: &Arc<AtomicBool>, end: PlaybackEnd
     }
 }
 
+/// Shows why the session reading `input` failed, keeping a read's failure as
+/// the notice. A preview's shows under its row in the picker instead.
+fn show_failure(app: &AppHandle, input: Input, message: String) {
+    let view = OverlayView::Error { message };
+    if input.is_read() {
+        overlay::show_overlay(app, view);
+    } else {
+        overlay::show_passing(app, view);
+    }
+}
+
 /// Tells the UI the session that owns `stop` has started playing audio, unless
 /// it has already ended.
 fn speaking_on_main(app: &AppHandle, stop: &Arc<AtomicBool>) {
     let Some(state) = app.try_state::<TtsState>() else {
         return;
     };
-    let input = owner_input(&state.lock(), stop);
-    if let Some(input) = input {
-        // Audio plays, so whatever made an earlier read fail is fixed.
-        overlay::clear_notice(app);
+    let notice = app.try_state::<overlay::Notice>();
+    let first = first_audio(&state.lock(), stop, notice.as_deref());
+    if let Some((input, notice_cleared)) = first {
+        if notice_cleared {
+            overlay::notice_changed(app);
+        }
         emit_speech_state(app, SessionPhase::Speaking, input, None);
     }
 }
 
-/// What the current session reads, if it is the one that owns `stop`.
-fn owner_input(current: &Option<Session>, stop: &Arc<AtomicBool>) -> Option<Input> {
-    current
+/// What the current session reads, if it is the one that owns `stop`, now
+/// that its first audio plays. A read's audio also ends the notice: the voice
+/// and files it read with work. Returns whether the notice changed too.
+fn first_audio(
+    current: &Option<Session>,
+    stop: &Arc<AtomicBool>,
+    notice: Option<&overlay::Notice>,
+) -> Option<(Input, bool)> {
+    let input = current
         .as_ref()
-        .filter(|session| Arc::ptr_eq(&session.stop, stop))
-        .map(|session| session.input)
+        .filter(|session| Arc::ptr_eq(&session.stop, stop))?
+        .input;
+    let cleared = input.is_read() && notice.is_some_and(overlay::Notice::clear);
+    Some((input, cleared))
+}
+
+/// Clears a missing-files notice once the settings voice has its files again,
+/// or the engine needs none. Called whenever the model files change.
+pub(crate) fn recheck_missing_files(app: &AppHandle) {
+    let Some(notice) = app.try_state::<overlay::Notice>() else {
+        return;
+    };
+    if missing_files_found(&notice, || settings_voice_has_files(app)) {
+        overlay::notice_changed(app);
+    }
+}
+
+/// Clears a missing-files notice when `has_files` says they are there now.
+/// Returns whether it did.
+fn missing_files_found(notice: &overlay::Notice, has_files: impl FnOnce() -> bool) -> bool {
+    // A missing-files notice is about the settings voice and model: a file
+    // asking for a voice that is not downloaded is read in the settings one.
+    notice.current() == Some(OverlayView::ModelMissing)
+        && has_files()
+        && notice.clear_if(|current| *current == OverlayView::ModelMissing)
+}
+
+fn settings_voice_has_files(app: &AppHandle) -> bool {
+    let settings = settings::get_settings(app);
+    settings.tts_backend == TtsBackend::Http
+        || local_model_files(app, &settings, &settings.tts_voice, settings.tts_language)
+            .is_ok_and(|files| files.missing().is_none())
 }
 
 /// The `speech-state` event's payload.
@@ -1580,11 +1621,18 @@ mod tests {
     }
 
     #[test]
-    fn a_file_with_nothing_to_speak_says_so() {
-        let OverlayView::Error { message } = Input::File.empty_notice() else {
-            panic!("expected an error notice");
-        };
-        assert!(message.contains("file"));
+    fn nothing_to_speak_is_a_quick_notice_for_every_input() {
+        assert_eq!(Input::File.empty_notice(), OverlayView::NothingToSpeak);
+        assert_eq!(Input::Preview.empty_notice(), OverlayView::NothingToSpeak);
+        let notice = overlay::Notice::default();
+        for input in [
+            Input::Selection,
+            Input::Clipboard,
+            Input::File,
+            Input::Preview,
+        ] {
+            assert!(!notice.keep(&input.empty_notice()), "{input:?}");
+        }
     }
 
     #[test]
@@ -2588,13 +2636,82 @@ mod tests {
     fn only_the_current_session_reports_its_state() {
         let stop = Arc::new(AtomicBool::new(false));
         let current = Some(Session::without_hotkey(stop.clone(), Input::Preview, true));
-        assert_eq!(owner_input(&current, &stop), Some(Input::Preview));
         assert_eq!(
-            owner_input(&current, &Arc::new(AtomicBool::new(false))),
+            first_audio(&current, &stop, None),
+            Some((Input::Preview, false))
+        );
+        assert_eq!(
+            first_audio(&current, &Arc::new(AtomicBool::new(false)), None),
             None,
             "a replaced session must not report its first audio"
         );
-        assert_eq!(owner_input(&None, &stop), None);
+        assert_eq!(first_audio(&None, &stop, None), None);
+    }
+
+    fn failed_read() -> OverlayView {
+        OverlayView::Error {
+            message: "Cannot reach TTS server at http://127.0.0.1:9".into(),
+        }
+    }
+
+    #[test]
+    fn a_reads_first_audio_ends_the_notice_and_a_previews_does_not() {
+        let notice = overlay::Notice::default();
+        let stop = Arc::new(AtomicBool::new(false));
+        for input in [Input::Selection, Input::Clipboard, Input::File] {
+            notice.keep(&failed_read());
+            let current = Some(Session::without_hotkey(stop.clone(), input, false));
+            let replaced = Arc::new(AtomicBool::new(false));
+            assert_eq!(first_audio(&current, &replaced, Some(&notice)), None);
+            assert!(notice.is_full(), "a replaced session's audio ({input:?})");
+            assert_eq!(
+                first_audio(&current, &stop, Some(&notice)),
+                Some((input, true))
+            );
+            assert!(!notice.is_full(), "{input:?}");
+            assert_eq!(
+                first_audio(&current, &stop, Some(&notice)),
+                Some((input, false)),
+                "no notice left to change"
+            );
+        }
+
+        // A preview may use another voice than the reads, so it proves nothing.
+        notice.keep(&OverlayView::ModelMissing);
+        let current = Some(Session::without_hotkey(stop.clone(), Input::Preview, true));
+        assert_eq!(
+            first_audio(&current, &stop, Some(&notice)),
+            Some((Input::Preview, false))
+        );
+        assert_eq!(notice.current(), Some(OverlayView::ModelMissing));
+    }
+
+    #[test]
+    fn only_a_reads_failure_is_kept() {
+        assert!(Input::Selection.is_read());
+        assert!(Input::Clipboard.is_read());
+        assert!(Input::File.is_read());
+        assert!(
+            !Input::Preview.is_read(),
+            "the picker shows a preview's failure"
+        );
+    }
+
+    #[test]
+    fn a_missing_files_notice_goes_once_the_files_are_there() {
+        let notice = overlay::Notice::default();
+        notice.keep(&OverlayView::ModelMissing);
+        assert!(!missing_files_found(&notice, || false));
+        assert!(notice.is_full(), "still missing");
+        assert!(missing_files_found(&notice, || true));
+        assert!(!notice.is_full());
+
+        // Any other failure stays, and its files are not even looked at.
+        notice.keep(&failed_read());
+        assert!(!missing_files_found(&notice, || panic!(
+            "looked at the files"
+        )));
+        assert_eq!(notice.current(), Some(failed_read()));
     }
 
     #[test]
@@ -2633,49 +2750,6 @@ mod tests {
             || reported = true,
         );
         assert!(!reported, "nothing was queued, so nothing is reported");
-    }
-
-    #[test]
-    fn a_notice_lasts_until_the_current_read_plays_audio() {
-        let notice = overlay::Notice::default();
-        notice.keep(&OverlayView::ModelMissing);
-        let stop = Arc::new(AtomicBool::new(false));
-        let current = Some(Session::new(stop.clone(), None, Input::Selection));
-        // What `speaking_on_main` does with the app's notice.
-        let first_audio = |of: &Arc<AtomicBool>| {
-            if owner_input(&current, of).is_some() {
-                notice.clear();
-            }
-        };
-
-        first_audio(&Arc::new(AtomicBool::new(false)));
-        assert!(
-            notice.is_full(),
-            "a replaced session's audio clears nothing"
-        );
-
-        let (player, _output) = Player::new();
-        let (tx, rx) = mpsc::sync_channel::<Chunk>(READ_AHEAD);
-        tx.send(Err("server error".into())).unwrap();
-        play_chunks(&player, &rx, &stop, Instant::now(), || first_audio(&stop));
-        assert!(notice.is_full(), "a read that failed before any audio");
-
-        let (player, _output) = Player::new();
-        let (tx, rx) = mpsc::sync_channel::<Chunk>(READ_AHEAD);
-        tx.send(Ok(vec![0; 480])).unwrap();
-        let (player_ref, stop_ref, notice_ref) = (&player, &stop, &notice);
-        thread::scope(|scope| {
-            let _release = StopOnDrop(stop_ref);
-            let playback = scope.spawn(move || {
-                play_chunks(player_ref, &rx, stop_ref, Instant::now(), || {
-                    first_audio(stop_ref)
-                })
-            });
-            thread::sleep(PLAYBACK_POLL * 10);
-            assert!(!notice_ref.is_full(), "the first audio clears it");
-            stop_ref.store(true, Ordering::SeqCst);
-            assert_eq!(playback.join().unwrap(), PlaybackEnd::Done);
-        });
     }
 
     #[test]

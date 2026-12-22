@@ -82,7 +82,7 @@ const NoticeLine: React.FC<NoticeLineProps> = ({ onOpenModels }) => {
               <button
                 type="button"
                 tabIndex={0}
-                onClick={() => commands.dismissNotice()}
+                onClick={() => commands.dismissNotice(notice)}
                 className="cursor-pointer whitespace-nowrap rounded-lg px-2.5 py-1 text-sm font-medium hover:bg-wash focus:outline-none focus-visible:ring-1 focus-visible:ring-error"
               >
                 {t("notices.dismiss")}

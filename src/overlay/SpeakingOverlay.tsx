@@ -42,8 +42,15 @@ const SpeakingOverlay: React.FC = () => {
           ? t("overlay.clipboardEmpty")
           : view.kind === "clipboard-secret"
             ? t("overlay.clipboardSecret")
-            : t("overlay.nothingSelected");
-  const opensSettings = view.kind === "error" || view.kind === "model-missing";
+            : view.kind === "nothing-to-speak"
+              ? t("overlay.nothingToSpeak")
+              : t("overlay.nothingSelected");
+  const failed = view.kind === "error" || view.kind === "model-missing";
+  const dismiss = () => {
+    commands.stopSpeaking();
+    // Also the notice Settings and the tray show for the same failure.
+    if (failed) commands.dismissNotice(view);
+  };
   const openSettings = async () => {
     if (view.kind === "model-missing") {
       await emitTo("main", "show-section", "models");
@@ -67,7 +74,7 @@ const SpeakingOverlay: React.FC = () => {
         ) : (
           <span className="ov-text">{message}</span>
         )}
-        {opensSettings && (
+        {failed && (
           <button className="ov-button" onClick={openSettings}>
             {t(
               view.kind === "model-missing"
@@ -81,7 +88,7 @@ const SpeakingOverlay: React.FC = () => {
           aria-label={t(
             view.kind === "speaking" ? "tray.stop" : "overlay.dismiss",
           )}
-          onClick={() => commands.stopSpeaking()}
+          onClick={dismiss}
         >
           <X size={12} strokeWidth={2.5} />
         </button>
