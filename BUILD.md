@@ -67,10 +67,10 @@ Releases are unsigned (ad-hoc, no Developer ID). First merge a PR that sets the 
 ```bash
 CI=true bun run tauri build
 cd src-tauri/target/release/bundle/dmg
-shasum -a 256 Mouthy_0.4.0_aarch64.dmg > SHA256SUMS
+shasum -a 256 Mouthy_0.4.0_aarch64.dmg > SHA256SUMS.txt
 ```
 
-`CI=true` skips the dmg script's Finder automation, so the dmg window keeps the default layout. The dmg and `SHA256SUMS` are in `src-tauri/target/release/bundle/dmg/`.
+`CI=true` skips the dmg script's Finder automation, so the dmg window keeps the default layout. The dmg and `SHA256SUMS.txt` are in `src-tauri/target/release/bundle/dmg/`.
 
 Before tagging, run the release's checklist on this dmg and on a Linux build of the same commit (`gh workflow run linux.yml -f ref=main`, above): a fault found after the tag burns the version, since tags are never reused.
 
@@ -87,7 +87,7 @@ Create a draft release with the install notes (Open Anyway, or `xattr -dr com.ap
 ```bash
 gh release create v0.4.0 --draft --title "Mouthy 0.4.0" --notes-file release-notes.md \
   src-tauri/target/release/bundle/dmg/Mouthy_0.4.0_aarch64.dmg \
-  src-tauri/target/release/bundle/dmg/SHA256SUMS
+  src-tauri/target/release/bundle/dmg/SHA256SUMS.txt
 ```
 
 The Linux bundles come from CI, in this order:
@@ -107,7 +107,7 @@ gh api repos/azizi-a/mouthy/releases/latest --jq .tag_name   # v0.4.0
 
 ### Homebrew cask
 
-Prepare the cask bump alongside the release: in a clone of [azizi-a/homebrew-mouthy](https://github.com/azizi-a/homebrew-mouthy), on a new branch, set `version` and `sha256` in `Casks/mouthy.rb` to the dmg's (the hash is in `SHA256SUMS`) and open a PR to the tap's `main`. Merge it only after the release is published, because draft assets cannot be downloaded. Before publishing, run `brew style` on the cask and `brew audit --cask --strict` (Homebrew audits casks by name only, so copy the cask into a throwaway local tap); after publishing, run `brew audit --cask --online`.
+Prepare the cask bump alongside the release: in a clone of [azizi-a/homebrew-mouthy](https://github.com/azizi-a/homebrew-mouthy), on a new branch, set `version` and `sha256` in `Casks/mouthy.rb` to the dmg's (the hash is in `SHA256SUMS.txt`) and open a PR to the tap's `main`. Merge it only after the release is published, because draft assets cannot be downloaded. Before publishing, run `brew style` on the cask and `brew audit --cask --strict` (Homebrew audits casks by name only, so copy the cask into a throwaway local tap); after publishing, run `brew audit --cask --online`.
 
 ## Troubleshooting
 
