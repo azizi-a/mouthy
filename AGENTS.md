@@ -153,7 +153,7 @@ All user-facing strings must use i18next translations. ESLint enforces this (no 
 2. Add the same key (English value is fine) to every other locale, or `check:translations` fails
 3. Use in component: `const { t } = useTranslation(); t('key.path')`
 
-A `tray` string a locale lacks is shown in English; a test checks every locale has every one.
+A `tray` string a locale lacks is shown in English (`get_tray_translations`); `check:translations` keeps every key in every locale, and a Rust test checks only that each has the cannot-read line.
 
 Locales live in `src/i18n/locales/<lang>/translation.json`; `en` is the source.
 
