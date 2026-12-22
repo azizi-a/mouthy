@@ -6,6 +6,7 @@ All notable changes to this project are documented here. The format follows [Kee
 
 ### Added
 
+- The tray menu changes voice: a Voice submenu lists your installed voices by name under their languages, with the one in use ticked (a blend shows as one line, worded as in Settings), and Read as English switches the reading language for a voice of another language. Neither appears with the HTTP server.
 - A read that fails stays in sight, even with the overlay off, until you dismiss it in Settings or on the overlay, or the next read plays (a voice preview does not count): Settings shows it in full at the top of every page, and the tray icon shows its warning badge and a line that opens Settings. When voice files are missing it offers Open Models, and goes by itself once they are downloaded. A failed preview shows under its voice instead, and a file with nothing to speak says "Nothing to speak" like an empty selection.
 
 ### Changed
