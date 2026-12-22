@@ -1,12 +1,8 @@
 import React, { useEffect, useState, useRef } from "react";
 import { useTranslation } from "react-i18next";
-import {
-  getKeyName,
-  isOnlyModifiers,
-  MODIFIERS,
-  normalizeKey,
-} from "../../lib/utils/keyboard";
-import { CapturedKeys, Keycaps } from "../shared/Keycaps";
+import { getKeyName, MODIFIERS, normalizeKey } from "../../lib/utils/keyboard";
+import { useEscapeLayer } from "../../hooks/useEscapeLayer";
+import { ShortcutCapture, ShortcutKeysButton } from "./ShortcutKeys";
 import { ResetButton } from "../ui/ResetButton";
 import { SettingContainer } from "../ui/SettingContainer";
 import { useSettings } from "../../hooks/useSettings";
@@ -41,6 +37,8 @@ export const GlobalShortcutInput: React.FC<GlobalShortcutInputProps> = ({
 
   const bindings = getSetting("bindings") || {};
 
+  useEscapeLayer(editingShortcutId !== null, null);
+
   useEffect(() => {
     // Only add event listeners when we're in editing mode
     if (editingShortcutId === null) return;
@@ -73,6 +71,10 @@ export const GlobalShortcutInput: React.FC<GlobalShortcutInputProps> = ({
       // Get the key with OS-specific naming and normalize it
       const rawKey = getKeyName(e, osType);
       const key = normalizeKey(rawKey);
+
+      // A key already down when recording began, such as the Return that
+      // started it, is not part of the shortcut.
+      if (!keyPressed.includes(key)) return;
 
       // Remove from currently pressed keys
       setKeyPressed((prev) => prev.filter((k) => k !== key));
@@ -257,35 +259,17 @@ export const GlobalShortcutInput: React.FC<GlobalShortcutInputProps> = ({
     >
       <div className="flex items-center space-x-1">
         {editingShortcutId === shortcutId ? (
-          <div
+          <ShortcutCapture
             ref={(ref) => setShortcutRef(shortcutId, ref)}
-            className="flex items-center gap-2 p-1"
-          >
-            {isOnlyModifiers(recordedKeys) && (
-              <span className="text-xs text-ink-2">
-                {t("settings.general.shortcut.addKey")}
-              </span>
-            )}
-            <CapturedKeys
-              partial={recordedKeys.join("+")}
-              osType={osType}
-              slotLabel={t("settings.general.shortcut.pressKeys")}
-            />
-          </div>
+            partial={recordedKeys.join("+")}
+            osType={osType}
+          />
         ) : (
-          <button
-            type="button"
-            className="group/keycaps cursor-pointer rounded-md p-1 focus:outline-none focus-visible:ring-1 focus-visible:ring-logo-primary"
-            onClick={() => startRecording(shortcutId)}
-          >
-            {binding.current_binding ? (
-              <Keycaps binding={binding.current_binding} osType={osType} lift />
-            ) : (
-              <span className="text-sm text-ink-2">
-                {t("settings.general.shortcut.unbound")}
-              </span>
-            )}
-          </button>
+          <ShortcutKeysButton
+            binding={binding.current_binding}
+            osType={osType}
+            onRecord={() => startRecording(shortcutId)}
+          />
         )}
         <ResetButton
           onClick={() =>
