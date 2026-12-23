@@ -2,7 +2,7 @@
 
 Mouthy is a free, open-source text-to-speech app for macOS and Linux that works offline. Select text in any app, press a hotkey, and the Kokoro neural voice reads it aloud on your computer; press the hotkey again to stop. Playback starts as soon as the first sentence is ready, and your clipboard is put back the way it was. A local OpenAI-compatible speech server can be used instead.
 
-**Status:** 0.6.0, for Apple Silicon Macs with macOS 13.4 or later, and for x86_64 Linux on Wayland (see [Linux](#linux)). Mouthy is not signed with an Apple Developer ID or notarised, and does not update itself. Intel Macs are not supported, because ONNX Runtime, which runs the voice, has no prebuilt library for them. Windows builds compile but are untested.
+**Status:** 0.7.0, for Apple Silicon Macs with macOS 13.4 or later, and for x86_64 Linux on Wayland (see [Linux](#linux)). Mouthy is not signed with an Apple Developer ID or notarised, and does not update itself. Intel Macs are not supported, because ONNX Runtime, which runs the voice, has no prebuilt library for them. Windows builds compile but are untested.
 
 ## Install
 
@@ -14,7 +14,7 @@ brew install --cask azizi-a/mouthy/mouthy
 
 The first time, Homebrew asks you to trust the third-party tap. It may ask for an administrator password to copy Mouthy into /Applications. `brew upgrade --cask mouthy` installs new releases, and `brew uninstall --zap --cask mouthy` also deletes the voices Mouthy downloaded and its settings.
 
-Or download `Mouthy_0.6.0_aarch64.dmg` from [GitHub Releases](https://github.com/azizi-a/mouthy/releases), open it and drag Mouthy to Applications.
+Or download `Mouthy_0.7.0_aarch64.dmg` from [GitHub Releases](https://github.com/azizi-a/mouthy/releases), open it and drag Mouthy to Applications.
 
 Either way, macOS blocks the first launch because Mouthy is not notarised. Click Done, then open System Settings → Privacy & Security and click **Open Anyway** (on macOS 14 and earlier you can instead right-click Mouthy and choose Open). Or clear the download flag before launching:
 
@@ -25,7 +25,7 @@ xattr -dr com.apple.quarantine /Applications/Mouthy.app
 ## First run
 
 1. **Grant Accessibility.** Mouthy copies your selection by sending ⌘C, which needs the Accessibility permission. It asks on first launch; enable Mouthy in System Settings → Privacy & Security → Accessibility.
-2. **Download the voice.** Open Settings → Models and click **Download** next to the status line. It fetches the int8 model (92 MB) and the `af_alloy` voice (0.5 MB) from Hugging Face. Until then the hotkey shows "Offline voice files are missing", and its Open Settings button goes to the same page.
+2. **Download the voice.** Open Settings → Models and click **Download** next to the status line. It fetches the int8 model (92 MB) and the `af_alloy` voice (0.5 MB) from Hugging Face. Until then the hotkey shows "Offline voice files are missing", and its Open Models button goes to the same page.
 
 After that Mouthy needs no network. Mouthy is only ad-hoc signed, so an update can invalidate the Accessibility grant even though Mouthy still shows as enabled. If the hotkey stops working, reset the grant and allow it again when asked:
 
@@ -35,11 +35,11 @@ tccutil reset Accessibility com.azizi.mouthy
 
 ## Usage
 
-Select text in any app and press **⌥⎋** (Option+Escape). Mouthy reads it aloud and shows a small overlay while speaking. Press ⌥⎋ again, or click × on the overlay, to stop. If nothing is selected, or the voice cannot speak, the overlay says so. Settings → General → Overlay can show Read-along instead: a larger panel with the piece of text being spoken, a sentence or part of a long one, as Mouthy cleaned it (it does not follow word by word), and which piece of how many it is.
+Select text in any app and press **⌥⎋** (Option+Escape). Mouthy reads it aloud and shows a small overlay while speaking. Press ⌥⎋ again, or click × on the overlay, to stop. If nothing is selected, or the voice cannot speak, the overlay says so. A read that fails stays in sight until you dismiss it or the next read plays, even with the overlay off: at the top of Settings, and as a warning badge and a line in the tray menu. Settings → General → Overlay can show Read-along instead: a larger panel with the piece of text being spoken, a sentence or part of a long one, as Mouthy cleaned it (it does not follow word by word), and which piece of how many it is.
 
 Press **⌥⇧⎋** (Option+Shift+Escape) to read the clipboard instead: the text you last copied, with nothing copied from the selection. Either hotkey stops speech. Clipboard text that a password manager marked as secret is not read.
 
-Both hotkeys can be changed in Settings → General. The tray menu has Speak Selection, Stop, Settings and Quit.
+Both hotkeys can be changed in Settings → General, where they are drawn as keys. The tray menu has Speak Selection, Stop, Voice, Read as English, Settings and Quit. Voice lists your downloaded voices by name and changes the one in use; Read as English has a voice of another language read English text. Both appear only with the offline engine.
 
 ### Command line and signals
 
@@ -68,9 +68,9 @@ Call the binary directly: `open -a Mouthy --args …` drops the arguments. With 
 
 ## Voices
 
-Mouthy runs the [Kokoro-82M](https://huggingface.co/onnx-community/Kokoro-82M-v1.0-ONNX) voice itself, with no server. Settings → General → Speech lists the voices you have downloaded, each with Preview and Use. Turn on **Show uninstalled voices** to see all 54 and download any of them (0.5 MB each). The Blend row mixes the voice in use with a second voice on a slider, and Other… takes any voice name or a blend of up to four voices, such as `bm_lewis(70)+bm_george(30)`.
+Mouthy runs the [Kokoro-82M](https://huggingface.co/onnx-community/Kokoro-82M-v1.0-ONNX) voice itself, with no server. Settings → General → Speech lists the voices you have downloaded by name, such as Emma for `bf_emma`, under their language and Female or Male, each with Preview and Use; the id stays in small text, and it is what settings, `--voice` and blends use. The search box finds voices by name, language or gender. Turn on **Show uninstalled voices** to see all 54 and download any of them (0.5 MB each). The Blend row mixes the voice in use with a second voice on a slider, and Other… takes any voice name or a blend of up to four voices, such as `bm_lewis(70)+bm_george(30)`.
 
-A voice reads text in its own language (see Languages), and a blend reads in its first voice's. English voices starting with `b` get British pronunciations, the other English voices American, as does a voice name Mouthy does not recognise. English voices say a word by what it means in the sentence: "I read it yesterday" but "voices read aloud", "the live stream" but "where I live", "close the door" but "close by".
+A voice reads text in its own language (see Languages), and a blend reads in its first voice's. English voices starting with `b` get British pronunciations, the other English voices American, as does a voice name Mouthy does not recognise. English voices say a word by what it means in the sentence: "I read it yesterday" but "voices read aloud", "the live stream" but "where I live", "close the door" but "close by". [Known issues](#known-issues) lists the words it can still take in the wrong sense.
 
 Settings → Models manages the files: the int8 model, the fp32 model (326 MB; about twice as slow), the voices, each of which you can preview, use or delete, and the Japanese dictionary. Downloads show progress, can be cancelled and pick up where they stopped, and each file is checked against a SHA-256 that Mouthy pins. The files live in `~/Library/Application Support/com.azizi.mouthy/models/`: the Kokoro files in `kokoro-v1.0/`, the Japanese dictionary, unpacked, in `naist-jdic/`.
 
@@ -106,7 +106,7 @@ Plain `http://` is unencrypted, so use `https://` for a server on another machin
 
 ## Settings
 
-Open Settings from the tray or by launching Mouthy again. Besides the hotkeys and voices above, General sets launch at login, start hidden, the overlay, speed (0.5×–2×), volume and the output device. Advanced hides the tray icon and, under experimental features, changes the shortcut backend. About sets the language and theme, opens the app data and log folders, and opens the third-party licences.
+Open Settings from the tray or by launching Mouthy again. Besides the hotkeys and voices above, General sets launch at login, start hidden, the overlay (None, Minimal or Read-along) and its position, speed (0.5×–2×), volume and the output device. Advanced hides the tray icon and, under experimental features, changes the shortcut backend. About sets the language and theme, opens the app data and log folders, and opens the third-party licences.
 
 ## Linux
 
@@ -155,7 +155,7 @@ On Linux most password managers do not mark a password they copy. Mouthy refuses
 ### Overlay, tray and sound on Linux
 
 - In a Wayland session the AppImage runs as a native Wayland app on KDE Plasma and other Wayland desktops, and under XWayland on GNOME: GNOME has no layer shell, and under XWayland the overlay can be placed and kept from taking the keyboard. If the AppImage misbehaves on your desktop, start it with `MOUTHY_GDK_BACKEND=x11` to run it under XWayland; `MOUTHY_GDK_BACKEND=wayland` runs it natively on GNOME. The rpm and deb run natively in every Wayland session.
-- On a desktop with the GTK layer shell, such as KDE Plasma, the overlay sits at the screen's edge by default and starts on. Elsewhere it is an ordinary window and starts off; Settings → General turns it on. It does not take the keyboard from the app you are typing in, except perhaps when Mouthy runs natively on a desktop without the layer shell, such as the rpm or deb on GNOME, where the desktop decides. With the overlay off, notices such as "Nothing selected" go only to the log.
+- On a desktop with the GTK layer shell, such as KDE Plasma, the overlay sits at the screen's edge by default and starts on. Elsewhere it is an ordinary window and starts off; Settings → General turns it on. It does not take the keyboard from the app you are typing in, except perhaps when Mouthy runs natively on a desktop without the layer shell, such as the rpm or deb on GNOME, where the desktop decides. With the overlay off, notices such as "Nothing selected" go only to the log; a failed read still shows in Settings and the tray.
 - The tray icon needs an appindicator library; the AppImage carries one, and the rpm and deb install it. Without one Mouthy runs without a tray: launch it again to open Settings. Whenever no tray icon shows (none installed, Show Tray Icon off, or `--no-tray`), closing Settings quits Mouthy.
 - If the overlay looks faded or half-transparent when Mouthy runs from the rpm or deb on a system with WebKitGTK 2.54 or newer (Fedora 44 and 45), start it with `WEBKIT_DISABLE_DMABUF_RENDERER=0 WEBKIT_DMABUF_RENDERER_FORCE_SHM=1 mouthy`. This is untested in Mouthy.
 - Sound goes through ALSA, which PipeWire serves on current desktops.
@@ -173,6 +173,7 @@ On Linux most password managers do not mark a password they copy. Mouthy refuses
 - **Read-along shows the last piece of text while the panel fades out** (about a third of a second) after a read ends or stops; it is gone once the panel has faded. Switching Overlay to Read-along during a read shows text from the next read on.
 - **On Linux without the layer shell (GNOME, or `MOUTHY_NO_GTK_LAYER_SHELL=1`), Read-along's larger panel is untested:** the overlay is then an ordinary window, which Mouthy sizes through GTK's size request, and nobody has yet seen it at the panel's size.
 - **A few English words with two meanings take their usual one unless a word next to them makes the other certain:** "made of lead", "a tear in the sleeve", "her minute details", "the ship's bow" and "I'm used to the noise" are right, but "full of lead", "a tear in the hem", "only minute amounts", "the bow of a canoe", "take a bow", "the dog is used to the noise" and "I'm so used to it" take the usual one. "Read" is said "red" only where a word next to it says so ("has read", "she read", "read it yesterday"); elsewhere it is said "reed", as Mouthy 0.6.0 said it, so a past in a story ("the detective read the note") sounds like the present. A time or "is" elsewhere in the sentence can still make a present "red" ("As mentioned earlier, you read…", "Unlike last year, users now read…", "The next step is: read the file").
+- **A few English words are spelled or misread:** in text all in capitals some words are spelled letter by letter, such as "IS" and, with British voices, "ERRORS"; Uri, ide, av, crl and mib are read as letters; the 2 in "T2b" or "G2P" is read as "to".
 - **British voices say "batteries" like the ballet term "batterie",** stressed at the end: the pronunciation dictionary takes the word for that term's plural.
 - **British voices say a number such as 425 without "and"** ("four hundred twenty-five"), as the readings Kokoro was trained on do, and a phone number is read as numbers rather than digit by digit.
 - **Kokoro-FastAPI can hang.** Some input, such as Chinese text with an English voice, leaves the server listening but never replying, so speech fails with a timeout. Restart the server.
@@ -193,7 +194,7 @@ bun run tauri dev                    # run in development
 bun run tauri build --bundles app    # build the app
 ```
 
-The built app is `src-tauri/target/release/bundle/macos/Mouthy.app`. Under `bun run tauri dev`, macOS charges the Accessibility permission to your terminal, so test the hotkeys with the built app. See [BUILD.md](BUILD.md) for more. To test a build by hand, work through [docs/phase3-checklist.md](docs/phase3-checklist.md), and [docs/phase4-checklist.md](docs/phase4-checklist.md) for Linux and the languages; [docs/listening-test.md](docs/listening-test.md) checks how text is read, by ear.
+The built app is `src-tauri/target/release/bundle/macos/Mouthy.app`. Under `bun run tauri dev`, macOS charges the Accessibility permission to your terminal, so test the hotkeys with the built app. See [BUILD.md](BUILD.md) for more. To test a build by hand, work through [docs/phase3-checklist.md](docs/phase3-checklist.md), [docs/phase4-checklist.md](docs/phase4-checklist.md) for Linux and the languages, and [docs/release-0.7.0-checklist.md](docs/release-0.7.0-checklist.md) for the screens and the tray; [docs/listening-test.md](docs/listening-test.md) checks how text is read, by ear.
 
 ## Attribution
 
