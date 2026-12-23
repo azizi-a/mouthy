@@ -102,7 +102,9 @@ export const FileRow: React.FC<FileRowProps> = ({
               {name}
             </h3>
             {detail && (
-              <span className="text-xs text-ink-2 truncate">{detail}</span>
+              <span className="text-xs text-ink-2 truncate" title={detail}>
+                {detail}
+              </span>
             )}
             {active && (
               <span

@@ -262,7 +262,7 @@ export const VoicePicker: React.FC<VoicePickerProps> = ({
       )}
       {shown.length > 0 ? (
         <div className="max-h-[400px] overflow-y-auto divide-y divide-line">
-          <VoiceGroups groups={shown} row={(id) => row(id, id)} />
+          <VoiceGroups groups={shown} row={(id) => row(id, id)} sticky />
         </div>
       ) : (
         !serverError && (

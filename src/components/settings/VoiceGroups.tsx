@@ -6,6 +6,8 @@ interface VoiceGroupsProps {
   groups: VoiceGroup[];
   /** A keyed row for one voice. */
   row: (id: string) => React.ReactNode;
+  /** Headings stay in view inside a scroll box, as rows carry no language. */
+  sticky?: boolean;
 }
 
 /**
@@ -13,14 +15,18 @@ interface VoiceGroupsProps {
  * the Models page both list them. Headings and rows are siblings, so the
  * parent's `divide-y` draws every line.
  */
-export const VoiceGroups: React.FC<VoiceGroupsProps> = ({ groups, row }) => {
+export const VoiceGroups: React.FC<VoiceGroupsProps> = ({
+  groups,
+  row,
+  sticky = false,
+}) => {
   const { t } = useTranslation();
   return (
     <>
       {groups.flatMap((group) => [
         <h4
           key={`${group.language}:${group.gender}`}
-          className="px-4 pt-3 pb-1.5 text-xs font-medium text-ink-2 uppercase tracking-wide"
+          className={`px-4 pt-3 pb-1.5 text-xs font-medium text-ink-2 ${sticky ? "sticky top-0 z-10 bg-background" : ""}`}
         >
           {groupHeading(group, t)}
         </h4>,
