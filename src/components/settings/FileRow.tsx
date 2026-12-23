@@ -20,7 +20,8 @@ interface FileRowProps {
   detail?: string;
   /** Unset for a voice the server offers: always there, never downloaded. */
   file?: ModelFile;
-  description: string;
+  /** A line under the name; voices have none. */
+  description?: string;
   active: boolean;
   /** Percent of the selected blend this voice makes up; unset for one voice. */
   share?: number;
@@ -101,7 +102,9 @@ export const FileRow: React.FC<FileRowProps> = ({
               {name}
             </h3>
             {detail && (
-              <span className="text-xs text-ink-2 truncate">{detail}</span>
+              <span className="text-xs text-ink-2 truncate" title={detail}>
+                {detail}
+              </span>
             )}
             {active && (
               <span

@@ -5,6 +5,7 @@ import {
   blendLabel,
   blendPercents,
   genderOf,
+  groupHeading,
   groupVoices,
   languageOf,
   sharedNames,
@@ -58,12 +59,16 @@ for (const id of ["BF_EMMA", "af-heart", "en-us-amy"]) {
 }
 
 const shared = sharedNames(ids);
-const languages = JSON.parse(
+const english = JSON.parse(
   readFileSync(
     new URL("../../i18n/locales/en/translation.json", import.meta.url),
     "utf8",
   ),
-).settings.models.voices.language as Record<string, string>;
+);
+const languages = english.settings.models.voices.language as Record<
+  string,
+  string
+>;
 const name = (id: string) =>
   voiceLabel(id, shared, (language) => languages[language]);
 assert.equal(name("ef_dora"), "Dora (Spanish)");
@@ -82,8 +87,9 @@ for (const [spec, shares, voices] of rows("tts/fixtures/blend-labels.tsv")) {
 assert.equal(fold("Español"), "espanol");
 assert.equal(fold("FRANÇAIS"), "francais");
 
-// Grouping: installed languages first, English leading each part; Female then
-// Male; names A–Z; ids naming no language last.
+// Grouping: one group per language and gender; installed languages first,
+// English leading each part; Female then Male; names A–Z; ids naming no
+// language last.
 const installed = new Set(["ef_dora", "bm_lewis"]);
 const groups = groupVoices(
   [
@@ -100,21 +106,40 @@ const groups = groupVoices(
 );
 assert.deepEqual(groups, [
   {
-    key: "britishEnglish",
-    genders: [
-      { gender: "female", ids: ["bf_alice", "bf_emma"] },
-      { gender: "male", ids: ["bm_lewis"] },
-    ],
+    language: "britishEnglish",
+    gender: "female",
+    ids: ["bf_alice", "bf_emma"],
   },
-  {
-    key: "spanish",
-    genders: [
-      { gender: "female", ids: ["ef_dora"] },
-      { gender: "male", ids: ["em_alex"] },
-    ],
-  },
-  { key: "americanEnglish", genders: [{ gender: "female", ids: ["af_sky"] }] },
-  { key: "other", genders: [{ gender: null, ids: ["af-heart"] }] },
+  { language: "britishEnglish", gender: "male", ids: ["bm_lewis"] },
+  { language: "spanish", gender: "female", ids: ["ef_dora"] },
+  { language: "spanish", gender: "male", ids: ["em_alex"] },
+  { language: "americanEnglish", gender: "female", ids: ["af_sky"] },
+  { language: "other", gender: null, ids: ["af-heart"] },
 ]);
+
+// Headings in English, through the strings Settings shows.
+const t = (key: string, values: Record<string, string> = {}) => {
+  const text = key
+    .split(".")
+    .reduce((node, part) => node?.[part], english) as unknown;
+  assert.equal(typeof text, "string", key);
+  return (text as string).replace(/{{(\w+)}}/g, (_, name) => values[name]);
+};
+assert.deepEqual(
+  groups.map((group) => groupHeading(group, t)),
+  [
+    "British English Female",
+    "British English Male",
+    "Spanish Female",
+    "Spanish Male",
+    "American English Female",
+    "Other",
+  ],
+);
+// A language the backend gives for an id with no gender: the language alone.
+assert.equal(
+  groupHeading({ language: "japanese", gender: null, ids: ["JF_ALPHA"] }, t),
+  "Japanese",
+);
 
 console.log("voiceName: all assertions passed");

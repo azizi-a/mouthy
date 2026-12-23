@@ -103,7 +103,7 @@ export const VoiceBlend: React.FC<VoiceBlendProps> = ({
     languageOf,
     () => true,
   )
-    .flatMap((group) => group.genders.flatMap(({ ids }) => ids))
+    .flatMap(({ ids }) => ids)
     .map((id) => {
       const language = languageOf(id);
       return {

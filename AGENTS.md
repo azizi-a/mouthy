@@ -88,7 +88,7 @@ Speech comes from Kokoro-82M running in-process (`tts_backend = local`, the defa
 ### Frontend Structure (src/)
 
 - `App.tsx` - Main component with onboarding (Accessibility permission); above every page, `SecureInputWarning` then `NoticeLine` (the failure notice)
-- `components/settings/` - Settings UI: `general/`, `models/`, `advanced/`, `debug/`, `about/`; `VoicePicker` (Speech group) and the Models page share `VoiceRow` (on `FileRow`), whose Preview/Stop state comes from `hooks/useVoicePreview.ts` (`speech-state`)
+- `components/settings/` - Settings UI: `general/`, `models/`, `advanced/`, `debug/`, `about/`; `VoicePicker` (Speech group) and the Models page share `VoiceGroups` (a heading per language and gender) and `VoiceRow` (on `FileRow`), whose Preview/Stop state comes from `hooks/useVoicePreview.ts` (`speech-state`)
 - `components/onboarding/`, `ui/` (`Dropdown`, with an optional filter box; `Tooltip` and `InfoTooltip`), `shared/Keycaps.tsx` (shortcuts drawn as keys), `icons/`, `footer/`
 - `hooks/useEscapeLayer.ts` - Escape closes the newest open menu or tooltip only; it listens on the document, as WebKit does not focus a clicked button, and skips keys an input method is composing; a shortcut recorder registers a layer with no close, so Escape is recorded
 - `lib/utils/voiceName.ts` - voice names (`bf_emma` → Emma), languages, grouping and blend lines; display only, ids stay the stored form
