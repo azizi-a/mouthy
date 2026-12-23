@@ -112,7 +112,7 @@ const SpeakingOverlay: React.FC = () => {
     </button>
   );
 
-  // Changing text is keyed: WebKitGTK may keep painting a reused element's old text.
+  // Clamped text is keyed: WebKitGTK may keep painting a reused element's old words.
   if (panel) {
     return (
       <div className={`ov-stage${visible ? " visible" : ""}`}>
