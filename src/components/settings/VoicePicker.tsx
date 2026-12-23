@@ -29,13 +29,17 @@ type VoiceIds =
   | { status: "ok"; ids: string[] }
   | { status: "error"; error: string };
 
+// One line per placeholder, as tall as a voice row.
 const Skeleton: React.FC = () => (
-  <div className="px-4 py-3 space-y-3 animate-pulse">
+  <div className="divide-y divide-line animate-pulse">
     {[0, 1, 2].map((row) => (
-      <div key={row} className="flex items-center justify-between gap-4">
-        <div className="space-y-1.5">
-          <div className="h-3.5 w-28 rounded bg-line" />
-          <div className="h-3 w-44 rounded bg-wash" />
+      <div
+        key={row}
+        className="px-4 p-2 min-h-12 flex items-center justify-between gap-4"
+      >
+        <div className="flex items-center gap-2">
+          <div className="h-3.5 w-20 rounded bg-line" />
+          <div className="h-3 w-16 rounded bg-wash" />
         </div>
         <div className="h-6 w-28 rounded-lg bg-wash" />
       </div>
@@ -261,7 +265,8 @@ export const VoicePicker: React.FC<VoicePickerProps> = ({
         </div>
       )}
       {shown.length > 0 ? (
-        <div className="max-h-[400px] overflow-y-auto divide-y divide-line">
+        // Room above a focused row for the sticky heading.
+        <div className="max-h-[400px] overflow-y-auto scroll-pt-9 divide-y divide-line">
           <VoiceGroups groups={shown} row={(id) => row(id, id)} sticky />
         </div>
       ) : (
