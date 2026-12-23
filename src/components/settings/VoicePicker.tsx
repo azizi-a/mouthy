@@ -13,14 +13,15 @@ import { isComposingKeyEvent } from "@/lib/utils/keyboard";
 import { fold } from "@/lib/utils/search";
 import {
   blendPercents,
+  groupLanguage,
   groupVoices,
   languageOf,
   voiceName,
-  type Gender,
   type VoiceGroup,
 } from "@/lib/utils/voiceName";
 import { OtherVoice } from "./OtherVoice";
 import { VoiceBlend } from "./VoiceBlend";
+import { VoiceGroups } from "./VoiceGroups";
 import { VoiceRow } from "./VoiceRow";
 
 type VoiceIds =
@@ -114,14 +115,13 @@ export const VoicePicker: React.FC<VoicePickerProps> = ({
   const fileOf = (id: string): ModelFile | undefined =>
     usesServer ? undefined : catalog.find((file) => file.id === id);
 
-  const row = (id: string, key: string, underHeading = false) => {
+  const row = (id: string, key: string) => {
     const file = fileOf(id);
     return (
       <VoiceRow
         key={key}
         id={id}
         file={file}
-        underHeading={underHeading}
         active={inUse(id)}
         share={shareOf(id)}
         downloaded={file ? downloaded(id) : undefined}
@@ -173,17 +173,13 @@ export const VoicePicker: React.FC<VoicePickerProps> = ({
         (id) => fileOf(id)?.language ?? null,
         (id) => fileOf(id)?.installed ?? false,
       );
-  const heading = (key: VoiceGroup["key"]) =>
-    key === "other"
-      ? t("settings.speech.voice.otherGroup")
-      : t(`settings.models.voices.language.${key}`);
   // Every word typed must match the voice's language, the start of its
   // gender ("male" is not in "female"), its name or its id.
   const words = fold(query).split(/\s+/).filter(Boolean);
-  const keeps = (key: VoiceGroup["key"], gender: Gender | null, id: string) =>
+  const keeps = ({ language, gender }: VoiceGroup, id: string) =>
     words.every(
       (word) =>
-        fold(heading(key)).includes(word) ||
+        fold(groupLanguage(language, t)).includes(word) ||
         (gender !== null &&
           [fold(t(`settings.models.voices.${gender}`)), gender].some((g) =>
             g.startsWith(word),
@@ -196,20 +192,11 @@ export const VoicePicker: React.FC<VoicePickerProps> = ({
       ? listed
           .map((group) => ({
             ...group,
-            genders: group.genders
-              .map(({ gender, ids }) => ({
-                gender,
-                ids: ids.filter((id) => keeps(group.key, gender, id)),
-              }))
-              .filter(({ ids }) => ids.length > 0),
+            ids: group.ids.filter((id) => keeps(group, id)),
           }))
-          .filter((group) => group.genders.length > 0)
+          .filter(({ ids }) => ids.length > 0)
       : listed;
-  const shownCount = shown.reduce(
-    (sum, group) =>
-      sum + group.genders.reduce((n, { ids }) => n + ids.length, 0),
-    0,
-  );
+  const shownCount = shown.reduce((sum, { ids }) => sum + ids.length, 0);
   const otherOpen = showOther || serverError !== undefined || serverEmpty;
 
   return (
@@ -274,33 +261,8 @@ export const VoicePicker: React.FC<VoicePickerProps> = ({
         </div>
       )}
       {shown.length > 0 ? (
-        <div className="max-h-[400px] overflow-y-auto">
-          {shown.map((group) => (
-            // A line between groups and between every subheading and row.
-            <div
-              key={group.key}
-              className="border-t border-line first:border-t-0"
-            >
-              <div className="sticky top-0 z-10 px-4 py-1.5 bg-background border-b border-line">
-                <h4 className="text-xs font-medium text-ink-2 uppercase tracking-wide">
-                  {heading(group.key)}
-                </h4>
-              </div>
-              <div className="divide-y divide-line">
-                {group.genders.flatMap(({ gender, ids }) => [
-                  gender && (
-                    <h5
-                      key={gender}
-                      className="px-4 pt-2 pb-1 text-xs text-ink-2"
-                    >
-                      {t(`settings.models.voices.${gender}`)}
-                    </h5>
-                  ),
-                  ...ids.map((id) => row(id, id, true)),
-                ])}
-              </div>
-            </div>
-          ))}
+        <div className="max-h-[400px] overflow-y-auto divide-y divide-line">
+          <VoiceGroups groups={shown} row={(id) => row(id, id)} />
         </div>
       ) : (
         !serverError && (

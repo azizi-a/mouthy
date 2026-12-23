@@ -1,7 +1,7 @@
 import React from "react";
 import { useTranslation } from "react-i18next";
 import type { ModelFile } from "@/bindings";
-import { genderOf, languageOf, voiceName } from "@/lib/utils/voiceName";
+import { voiceName } from "@/lib/utils/voiceName";
 import { useSettings } from "../../hooks/useSettings";
 import { useVoicePreview } from "../../hooks/useVoicePreview";
 import { Button } from "../ui/Button";
@@ -66,39 +66,24 @@ interface VoiceRowProps {
   downloaded?: number;
   /** Off where the row's voice is not what the engine in use would read. */
   previewable?: boolean;
-  /** Under its language and gender headings, which the row then leaves out. */
-  underHeading?: boolean;
   onUse?: () => void;
   onDownload?: () => void;
   onCancel?: () => void;
   onDelete?: () => void;
 }
 
-/** One voice, as the Speech picker and the Models page both show it. */
+/** One voice on one line, as the Speech picker and the Models page both show it. */
 export const VoiceRow: React.FC<VoiceRowProps> = ({
   id,
   file,
   previewable = true,
-  underHeading = false,
   ...props
 }) => {
-  const { t } = useTranslation();
   const megabytes = useMegabytes();
   const { active } = useVoicePreview();
-  const language = !underHeading && (file?.language ?? languageOf(id));
-  const gender = !underHeading && genderOf(id);
-  let state: string | null = null;
-  if (file) {
-    state = file.installed
-      ? t("settings.models.voices.installed")
-      : t("settings.models.voices.notInstalled", {
-          size: megabytes(file.size),
-        });
-  }
-  const description = [
-    language && t(`settings.models.voices.language.${language}`),
-    gender && t(`settings.models.voices.${gender}`),
-    state,
+  const detail = [
+    voiceName(id) !== id && id,
+    file && !file.installed && megabytes(file.size),
   ]
     .filter(Boolean)
     .join(" · ");
@@ -108,9 +93,8 @@ export const VoiceRow: React.FC<VoiceRowProps> = ({
   return (
     <FileRow
       name={voiceName(id)}
-      detail={voiceName(id) === id ? undefined : id}
+      detail={detail}
       file={file}
-      description={description}
       highlighted={active === id}
       actions={canPreview && <PreviewButton voice={id} />}
       notice={<PreviewNotice voice={id} />}

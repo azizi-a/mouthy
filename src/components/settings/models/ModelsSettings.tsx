@@ -9,10 +9,12 @@ import { PathDisplay } from "../../ui/PathDisplay";
 import { SettingContainer } from "../../ui/SettingContainer";
 import { SettingsGroup } from "../../ui/SettingsGroup";
 import { FileRow, useMegabytes } from "../FileRow";
+import { VoiceGroups } from "../VoiceGroups";
 import { VoiceRow } from "../VoiceRow";
 import {
   blendLabel,
   blendPercents,
+  groupVoices,
   sharedNames,
   voiceLabel,
 } from "@/lib/utils/voiceName";
@@ -116,6 +118,7 @@ export const ModelsSettings: React.FC = () => {
   };
   const { text, action } = status();
 
+  const voiceFiles = new Map(voices.map((file) => [file.id, file]));
   const shareOf = (file: ModelFile) =>
     blended ? shares.get(file.id) : undefined;
 
@@ -163,15 +166,28 @@ export const ModelsSettings: React.FC = () => {
         title={t("settings.models.voices.title")}
         description={t("settings.models.voices.description")}
       >
-        {voices.map((file) => (
-          <VoiceRow
-            key={file.id}
-            id={file.id}
-            onUse={() => updateSetting("tts_voice", file.id)}
-            previewable={backend === "local"}
-            {...rowProps(file)}
-          />
-        ))}
+        <VoiceGroups
+          groups={groupVoices(
+            voices.map((file) => file.id),
+            (id) => voiceFiles.get(id)?.language ?? null,
+            // Every language counts as installed, so a download never moves its heading.
+            () => true,
+          )}
+          row={(id) => {
+            const file = voiceFiles.get(id);
+            return (
+              file && (
+                <VoiceRow
+                  key={id}
+                  id={id}
+                  onUse={() => updateSetting("tts_voice", id)}
+                  previewable={backend === "local"}
+                  {...rowProps(file)}
+                />
+              )
+            );
+          }}
+        />
       </SettingsGroup>
 
       {dictionary && (

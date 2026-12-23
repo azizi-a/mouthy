@@ -106,9 +106,10 @@ export type Gender = "female" | "male";
 
 export interface VoiceGroup {
   /** A language, or "other" for ids that name none. */
-  key: VoiceLanguage | "other";
-  /** Female, then male, then ids with no gender; each by name. */
-  genders: { gender: Gender | null; ids: string[] }[];
+  language: VoiceLanguage | "other";
+  gender: Gender | null;
+  /** By name; never empty. */
+  ids: string[];
 }
 
 const ENGLISH: VoiceLanguage[] = ["britishEnglish", "americanEnglish"];
@@ -117,16 +118,16 @@ const byName = (a: string, b: string) =>
   voiceName(a).localeCompare(voiceName(b)) || a.localeCompare(b);
 
 /**
- * Voices under language headings: English first, then languages in the order
- * met, with those that have an installed voice ahead of the rest and "other"
- * last; within each, Female then Male, names A–Z.
+ * Voices under one heading per language and gender: English first, then
+ * languages in the order met, with those that have an installed voice ahead
+ * of the rest and "other" last; Female then Male, names A–Z.
  */
 export const groupVoices = (
   ids: string[],
   language: (id: string) => VoiceLanguage | null,
   installed: (id: string) => boolean,
 ): VoiceGroup[] => {
-  const groups = new Map<VoiceGroup["key"], string[]>(
+  const groups = new Map<VoiceGroup["language"], string[]>(
     ENGLISH.map((key) => [key, []]),
   );
   for (const id of ids) {
@@ -140,13 +141,34 @@ export const groupVoices = (
     ...languages.filter(([, voices]) => !voices.some(installed)),
     ...listed.filter(([key]) => key === "other"),
   ];
-  return ordered.map(([key, voices]) => ({
-    key,
-    genders: (["female", "male", null] as const)
+  return ordered.flatMap(([key, voices]) =>
+    (["female", "male", null] as const)
       .map((gender) => ({
+        language: key,
         gender,
         ids: voices.filter((id) => genderOf(id) === gender).sort(byName),
       }))
       .filter((group) => group.ids.length > 0),
-  }));
+  );
 };
+
+/** i18next's `t`, as far as headings need it. */
+type Translate = (key: string, values?: Record<string, string>) => string;
+
+/** The language's name, or "Other" for ids that name none. */
+export const groupLanguage = (
+  language: VoiceGroup["language"],
+  t: Translate,
+): string =>
+  language === "other"
+    ? t("settings.speech.voice.otherGroup")
+    : t(`settings.models.voices.language.${language}`);
+
+/** "British English Female"; the language alone where the id gives no gender. */
+export const groupHeading = (group: VoiceGroup, t: Translate): string =>
+  group.gender
+    ? t("settings.models.voices.group", {
+        language: groupLanguage(group.language, t),
+        gender: t(`settings.models.voices.${group.gender}`),
+      })
+    : groupLanguage(group.language, t);

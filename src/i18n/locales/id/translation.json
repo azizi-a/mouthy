@@ -185,6 +185,7 @@
         "description": "English voices read English (British voices with British pronunciation, the rest American); Spanish, French, Italian, Brazilian Portuguese and Hindi voices read their own language and need espeak-ng; Japanese voices read Japanese, and kanji once the Japanese dictionary below is downloaded; Chinese voices read Mandarin.",
         "female": "Female",
         "male": "Male",
+        "group": "{{language}} {{gender}}",
         "language": {
           "americanEnglish": "American English",
           "britishEnglish": "British English",
@@ -195,9 +196,7 @@
           "hindi": "Hindi",
           "italian": "Italian",
           "brazilianPortuguese": "Brazilian Portuguese"
-        },
-        "installed": "Installed",
-        "notInstalled": "Not installed · {{size}}"
+        }
       },
       "dictionary": {
         "title": "Japanese Dictionary",
