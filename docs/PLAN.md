@@ -1496,6 +1496,18 @@ Two lanes that share no files after P4.0. **Pronunciation** starts now and needs
 - **After review (PR #76):** a notice that the settings voice cannot read (a tray pick, or a read stopped by `speech_backend`; missing files as before) is marked as such in `overlay::Notice` and settled by `actions::recheck_settings_voice` on every `files_changed` (model files, voice, reading language, and now the engine, which also refreshes the tray at once): cleared when the voice reads, else updated to what is wrong now. The tray line reads "⚠ Mouthy can't read right now", true of both a failed read and a voice that cannot read; Settings and the overlay keep the specific message. Linux CI runs `test:keyboard` and `test:voices`. The forced rebuild after a click is tested at the model level (`stale` after `forget_applied_menu`); that muda ticks an item itself and `set_menu` replaces it is seen only live.
 - **Verification (Mac):** `cargo test` 530 pass, 20 ignored; `cargo clippy --all-targets -- -D warnings`, `cargo fmt --check`, zero compiler warnings; `bun run lint`, `format:check`, `check:translations`, `build`, `test:keyboard`, `test:voices` pass. Changing one name in the fixture fails both tests. Not run live: the native menu on macOS and in Plasma is unseen.
 
+### Stage V7 — one heading per language and gender, one line per voice `[feat]`
+
+- Status: PR from `feat/voice-list-tidy` · Implementer: chief-implementer · From the user's first look at the 0.7.0 build, before the tag.
+- Files: `voiceName.ts` + test, new `VoiceGroups.tsx`, `VoicePicker.tsx`, `VoiceRow.tsx`, `FileRow.tsx`, `VoiceBlend.tsx`, `models/ModelsSettings.tsx`, the 26 locales, `docs/release-0.7.0-checklist.md` (steps 18, 19, 21, 38, 56, 60), README, CHANGELOG, AGENTS.md.
+
+**Implementation Notes:**
+
+- **Headings:** `groupVoices` returns one group per language and gender; `groupHeading` words it through `settings.models.voices.group` ("{{language}} {{gender}}", English in every locale), so "British English Female", "Other", or the language alone for an id with no gender. `VoiceGroups` draws them for both pages in the Settings group-label style (`text-xs font-medium text-ink-2 uppercase tracking-wide`), not sticky; headings and rows are siblings under the parent's `divide-y`, so lines stay even.
+- **Rows:** one line: name, then the id and, for a voice not downloaded, its size in the small text, then the badge and buttons; the download bar, a failure or a preview notice still add a line under it. `underHeading` and the `installed`/`notInstalled` strings are gone; the voice in use above the picker's list shows no language either.
+- **Models:** every language counts as installed for ordering (English, then catalog order), so a finished download never moves its heading; the picker keeps installed languages first. The tray is unchanged.
+- **Supersedes** V3's "Picker" note on `underHeading` and the full description outside headings.
+
 ### Release R7 — 0.7.0, with `docs/release-0.7.0-checklist.md` `[chore]`
 
 - Status: prep PR from `chore/release-0.7.0`; the checklist, the tag and publishing are the user's · Implementer: chief-implementer · The look-and-feel plan's R7.
