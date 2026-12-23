@@ -178,7 +178,6 @@ export const ModelsSettings: React.FC = () => {
             return (
               file && (
                 <VoiceRow
-                  key={id}
                   id={id}
                   onUse={() => updateSetting("tts_voice", id)}
                   previewable={backend === "local"}

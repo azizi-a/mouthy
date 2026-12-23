@@ -4,7 +4,7 @@ import { groupHeading, type VoiceGroup } from "@/lib/utils/voiceName";
 
 interface VoiceGroupsProps {
   groups: VoiceGroup[];
-  /** A keyed row for one voice. */
+  /** One voice's row. */
   row: (id: string) => React.ReactNode;
   /** Headings stay in view inside a scroll box, as rows carry no language. */
   sticky?: boolean;
@@ -12,8 +12,9 @@ interface VoiceGroupsProps {
 
 /**
  * Voices under one heading per language and gender, as the Speech picker and
- * the Models page both list them. Headings and rows are siblings, so the
- * parent's `divide-y` draws every line.
+ * the Models page both list them. Rows are indented one step so the headings
+ * stand out; headings and rows are siblings, so the parent's `divide-y` draws
+ * every line full width.
  */
 export const VoiceGroups: React.FC<VoiceGroupsProps> = ({
   groups,
@@ -30,7 +31,11 @@ export const VoiceGroups: React.FC<VoiceGroupsProps> = ({
         >
           {groupHeading(group, t)}
         </h4>,
-        ...group.ids.map(row),
+        ...group.ids.map((id) => (
+          <div key={id} className="pl-4">
+            {row(id)}
+          </div>
+        )),
       ])}
     </>
   );
