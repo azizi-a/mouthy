@@ -168,4 +168,4 @@ printf '今日は天気がいいので、二、三日したら友達と公園ま
 - Pass or fail for each step number. For a failure, what happened and the last 30 lines of the log: `~/.local/share/com.azizi.mouthy/logs/mouthy.log` on the laptop, `~/Library/Logs/com.azizi.mouthy/mouthy.log` on the Mac.
 - Step 9: whether Settings followed the Global Theme at once or only after a restart.
 - Step 22: whether the tray icon's badge showed without a restart.
-- Step 31: whether the panel showed whole without the layer shell.
+- Step 31: what showed without the layer shell: the whole panel, a cut one, or a black box.
