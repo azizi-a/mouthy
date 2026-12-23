@@ -132,7 +132,8 @@ const SpeakingOverlay: React.FC = () => {
               {closeButton}
             </div>
             {progress ? (
-              <p className="ov-read" dir="auto">
+              // A new element per piece, or WebKitGTK may keep painting the old text.
+              <p key={progress.index} className="ov-read" dir="auto">
                 {progress.text}
               </p>
             ) : (
