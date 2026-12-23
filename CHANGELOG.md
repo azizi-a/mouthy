@@ -2,7 +2,7 @@
 
 All notable changes to this project are documented here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
-## 0.7.0 — 2026-12-22
+## 0.7.0 — 2026-12-23
 
 A new look: violet colours, shortcuts drawn as keys, voices listed by name, a voice menu in the tray, failed reads that stay in sight, and a Read-along overlay. English voices say words such as "read", "live" and "close" by what they mean in the sentence. Mouthy is still not signed or notarised and does not update itself.
 
@@ -19,7 +19,7 @@ A new look: violet colours, shortcuts drawn as keys, voices listed by name, a vo
 - A year in a date is read as a year ("twenty twenty-six").
 - The English voice preview says "Hi. This is how I sound reading your text aloud."
 - "Made of lead", "a tear in the sleeve", "minute details", "the ship's bow" and "used to the noise" are said in that sense.
-- Mouthy is about 12 MB smaller.
+- Mouthy is about 12 MB smaller once installed.
 - A violet accent replaces indigo, and secondary text, light-theme errors and warnings are darker so they read clearly; the sidebar marks the open page with a light tint instead of a solid fill.
 - Shortcuts are drawn as keys, such as ⌥ Esc, at rest and while you record one; a key recorded on one side, such as the right ⌥, says so. Menus tick the chosen option and open upward, or shorten, near the bottom of the window. A setting's explanation also shows when its info icon gets keyboard focus.
 - Voices are listed by name, such as Emma for bf_emma, with the id in small text; on the General and Models pages alike they sit one to a line, indented under headings such as British English Female. On General, with Show uninstalled voices on, the ones you have say Installed; a search box finds voices by name, language or gender, languages you have a voice in come first, and a blend reads "Blend: Lewis 70% + George 30%", with the same shares as the voices above it. Application Language has a search box too and lists your system's language first. Menus can be worked with the arrow keys and Return.
@@ -41,6 +41,7 @@ A new look: violet colours, shortcuts drawn as keys, voices listed by name, a vo
 - Lead, tear, minute, bow and used take their less common sense only where a word next to them shows it: "full of lead", "a tear in the hem", "only minute amounts", "the bow of a canoe" and "the dog is used to the noise" take the usual one.
 - British voices say "batteries" like the ballet term "batterie", stressed at the end.
 - Read-along shows the piece being spoken, a sentence or part of a long one; it does not follow word by word. The last piece stays on screen while the panel fades out, about a third of a second.
+- On Linux, on one laptop, the Read-along panel was seen keeping the previous piece's text while the counter moved on, for every read of one long session. It did not happen again after the laptop was restarted. 0.7.0 draws each piece afresh to guard against it, but nobody has seen that cure it. If you see it, quit Mouthy, open it again and read once more, and please open an issue saying whether that helped.
 - On Linux without the layer shell (GNOME, or `MOUTHY_NO_GTK_LAYER_SHELL=1`), the overlay does not work on KDE Plasma with window tiling on: both the Read-along panel and the small pill appear to show as a black box that cannot be brought into view. It has not been tried with tiling off or on GNOME. With the layer shell, the default on KDE, the overlay works.
 - The new words in the tray, the failure notices, the voice search and Read-along are in English in every language; only "Now add a key" and the language search box have translations, taken from Handy.
 
