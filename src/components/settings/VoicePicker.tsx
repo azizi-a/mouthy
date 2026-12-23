@@ -127,6 +127,7 @@ export const VoicePicker: React.FC<VoicePickerProps> = ({
         id={id}
         file={file}
         active={inUse(id)}
+        labelInstalled={showUninstalled}
         share={shareOf(id)}
         downloaded={file ? downloaded(id) : undefined}
         onUse={() => updateSetting("tts_voice", id)}

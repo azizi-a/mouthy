@@ -196,7 +196,8 @@
           "hindi": "Hindi",
           "italian": "Italian",
           "brazilianPortuguese": "Brazilian Portuguese"
-        }
+        },
+        "installed": "Installed"
       },
       "dictionary": {
         "title": "Japanese Dictionary",

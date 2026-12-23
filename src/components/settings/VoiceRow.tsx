@@ -66,6 +66,8 @@ interface VoiceRowProps {
   downloaded?: number;
   /** Off where the row's voice is not what the engine in use would read. */
   previewable?: boolean;
+  /** Says Installed beside a downloaded voice not in use, for lists that show uninstalled ones too. */
+  labelInstalled?: boolean;
   onUse?: () => void;
   onDownload?: () => void;
   onCancel?: () => void;
@@ -76,14 +78,21 @@ interface VoiceRowProps {
 export const VoiceRow: React.FC<VoiceRowProps> = ({
   id,
   file,
+  active,
   previewable = true,
+  labelInstalled = false,
   ...props
 }) => {
+  const { t } = useTranslation();
   const megabytes = useMegabytes();
-  const { active } = useVoicePreview();
+  const { active: previewing } = useVoicePreview();
   const detail = [
     voiceName(id) !== id && id,
     file && !file.installed && megabytes(file.size),
+    labelInstalled &&
+      !active &&
+      file?.installed &&
+      t("settings.models.voices.installed"),
   ]
     .filter(Boolean)
     .join(" · ");
@@ -95,7 +104,8 @@ export const VoiceRow: React.FC<VoiceRowProps> = ({
       name={voiceName(id)}
       detail={detail}
       file={file}
-      highlighted={active === id}
+      active={active}
+      highlighted={previewing === id}
       actions={canPreview && <PreviewButton voice={id} />}
       notice={<PreviewNotice voice={id} />}
       {...props}
