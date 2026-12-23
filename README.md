@@ -124,6 +124,8 @@ Mouthy targets Wayland. It has been run on one laptop: Bazzite with KDE Plasma o
 
 Mouthy reads the highlighted text and the clipboard with `wl-paste` from **wl-clipboard**, which it does not bundle. Install it with your distribution's package manager, or with `brew install wl-clipboard` on an immutable distribution. Settings → General says whether Mouthy found it.
 
+On KDE Plasma the AppImage prints GTK's `Failed to load module "colorreload-gtk-module"` at start. It is harmless: the AppImage does not carry KDE's helper module.
+
 ### Shortcuts on Wayland
 
 Wayland does not let an app listen for a hotkey of its own, so you bind Mouthy's commands to keys in the desktop's settings. Settings → General lists them with the right path, as text you can select and copy:
@@ -171,7 +173,7 @@ On Linux most password managers do not mark a password they copy. Mouthy refuses
 - **On Linux the tray icon changes colour only after Mouthy restarts.** It suits the panel theme it finds at start, so after changing the theme (on KDE Plasma, System Settings → Colours & Themes → Global Theme) quit and start Mouthy.
 - **A clipboard larger than 16 MB is not restored;** it keeps the copied selection instead.
 - **Read-along shows the last piece of text while the panel fades out** (about a third of a second) after a read ends or stops; it is gone once the panel has faded. Switching Overlay to Read-along during a read shows text from the next read on.
-- **On Linux without the layer shell (GNOME, or `MOUTHY_NO_GTK_LAYER_SHELL=1`), Read-along's larger panel is untested:** the overlay is then an ordinary window, which Mouthy sizes through GTK's size request, and nobody has yet seen it at the panel's size.
+- **On Linux without the layer shell (GNOME, or `MOUTHY_NO_GTK_LAYER_SHELL=1`), the overlay does not work on KDE Plasma with window tiling on:** both the Read-along panel and the small pill appear to show as a black box that cannot be brought into view. It has not been tried with tiling off or on GNOME. With the layer shell, the default on KDE, the overlay works.
 - **A few English words with two meanings take their usual one unless a word next to them makes the other certain:** "made of lead", "a tear in the sleeve", "her minute details", "the ship's bow" and "I'm used to the noise" are right, but "full of lead", "a tear in the hem", "only minute amounts", "the bow of a canoe", "take a bow", "the dog is used to the noise" and "I'm so used to it" take the usual one. "Read" is said "red" only where a word next to it says so ("has read", "she read", "read it yesterday"); elsewhere it is said "reed", as Mouthy 0.6.0 said it, so a past in a story ("the detective read the note") sounds like the present. A time or "is" elsewhere in the sentence can still make a present "red" ("As mentioned earlier, you read…", "Unlike last year, users now read…", "The next step is: read the file").
 - **A few English words are spelled or misread:** in text all in capitals some words are spelled letter by letter, such as "IS" and, with British voices, "ERRORS"; Uri, ide, av, crl and mib are read as letters; the 2 in "T2b" or "G2P" is read as "to".
 - **British voices say "batteries" like the ballet term "batterie",** stressed at the end: the pronunciation dictionary takes the word for that term's plural.
