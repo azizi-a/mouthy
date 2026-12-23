@@ -112,6 +112,7 @@ const SpeakingOverlay: React.FC = () => {
     </button>
   );
 
+  // Changing text is keyed: WebKitGTK may keep painting a reused element's old text.
   if (panel) {
     return (
       <div className={`ov-stage${visible ? " visible" : ""}`}>
@@ -132,7 +133,6 @@ const SpeakingOverlay: React.FC = () => {
               {closeButton}
             </div>
             {progress ? (
-              // A new element per piece, or WebKitGTK may keep painting the old text.
               <p key={progress.index} className="ov-read" dir="auto">
                 {progress.text}
               </p>
@@ -149,7 +149,7 @@ const SpeakingOverlay: React.FC = () => {
               {closeButton}
             </div>
             {view.kind === "error" && (
-              <p className="ov-why" dir="auto">
+              <p key={view.message} className="ov-why" dir="auto">
                 {view.message}
               </p>
             )}
@@ -169,7 +169,9 @@ const SpeakingOverlay: React.FC = () => {
             <span className="ov-text">{t("overlay.speaking")}</span>
           </>
         ) : (
-          <span className="ov-text">{message}</span>
+          <span key={message} className="ov-text">
+            {message}
+          </span>
         )}
         {openButton}
         {closeButton}
