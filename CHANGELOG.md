@@ -19,7 +19,7 @@ A new look: violet colours, shortcuts drawn as keys, voices listed by name, a vo
 - A year in a date is read as a year ("twenty twenty-six").
 - The English voice preview says "Hi. This is how I sound reading your text aloud."
 - "Made of lead", "a tear in the sleeve", "minute details", "the ship's bow" and "used to the noise" are said in that sense.
-- Mouthy is about 12 MB smaller.
+- Mouthy is about 12 MB smaller once installed.
 - A violet accent replaces indigo, and secondary text, light-theme errors and warnings are darker so they read clearly; the sidebar marks the open page with a light tint instead of a solid fill.
 - Shortcuts are drawn as keys, such as ⌥ Esc, at rest and while you record one; a key recorded on one side, such as the right ⌥, says so. Menus tick the chosen option and open upward, or shorten, near the bottom of the window. A setting's explanation also shows when its info icon gets keyboard focus.
 - Voices are listed by name, such as Emma for bf_emma, with the id in small text; on the General and Models pages alike they sit one to a line, indented under headings such as British English Female. On General, with Show uninstalled voices on, the ones you have say Installed; a search box finds voices by name, language or gender, languages you have a voice in come first, and a blend reads "Blend: Lewis 70% + George 30%", with the same shares as the voices above it. Application Language has a search box too and lists your system's language first. Menus can be worked with the arrow keys and Return.
